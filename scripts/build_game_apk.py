@@ -51,6 +51,10 @@ def main() -> int:
     for key in ("game", "pack", "save"):
         if not cfg.get(key):
             sys.exit(f"config.json: {key} is missing")
+    runtime = json.loads(auto_file.read_text(encoding="utf-8"))
+    for key in ("game", "pack", "save"):
+        if runtime.get(key) != cfg.get(key):
+            sys.exit(f"android/games/{title}/assets/peanuts-auto.json: {key} differs from config.json")
 
     engine = args.pack_engine or cfg.get("pack_engine", "fake")
     if engine not in ("native", "fake"):
