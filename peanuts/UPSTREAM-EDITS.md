@@ -4370,3 +4370,13 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Master Detective Archives: RAIN CODE (0100149019460000) game profile (2026-11-30)
+
+Adds the Android game profile and generated shader tables for Master Detective Archives: RAIN CODE (1.4.0, `v458752`), Unreal Engine 4 (IoStore) on SDK 14.3.0. Provisional: packed on the PC (shaders inline in the cooked IoStore packages, Oodle, decoded by the split with the ooz worker), played on an AYN Thor (Turnip 27.0.0-R2) through the prologue with `recommend any pso_async=off`.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100149019460000/` (new: `game.tsv`, `README.md`, shader tables) + its row in `dm/games/README.md` | 1 | Peanuts-only profile for Master Detective Archives: RAIN CODE (`1.4.0`) | marked (`game.tsv`, `README.md`, row); generated tables allow-listed in `peanuts/upstream-unmarked.txt` |
+
+Upstream candidate: yes (the game profile).
