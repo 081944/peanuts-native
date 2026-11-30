@@ -1155,8 +1155,8 @@ static int labels_open(const char *path, int mode);
 // (nx2android dm/host/hle_fs.c). A read-only mount's file that starts with a valid NXZR header is therefore read, sized and listed as its original:
 // pread is replaced by "decompress the blocks the read covers", and GetFileSize / the directory entry size report the header's raw size. Only the last
 // partial block of a file is cached (in a buffer made at its first partial-block read); decoders and their input buffers come from a small pool, so a game
-// that starts loader threads again and again does not leave one decoder behind per thread. Off by default: DM_ROMFS_ZSTD=1 (the value nx2android's env.txt sets)
-// turns it on; without it every file is served as stored, which is what an unpacked tree wants. zstd is linked as DM_NUP_ZSTD (nup_image.h, android/host/CMakeLists.txt)
+// that starts loader threads again and again does not leave one decoder behind per thread. Enabled by default: ordinary files still pass through unchanged;
+// DM_ROMFS_ZSTD=0 explicitly exposes the stored bytes for diagnostics. zstd is linked as DM_NUP_ZSTD (nup_image.h, android/host/CMakeLists.txt)
 #ifdef DM_NUP_ZSTD
 typedef struct ZSTD_DCtx_s ZSTD_DCtx;
 ZSTD_DCtx *ZSTD_createDCtx(void);
@@ -1167,7 +1167,7 @@ typedef struct { char m[4]; uint32_t ver; uint64_t raw; uint32_t bs, n; uint64_t
 _Static_assert(sizeof(zhdr_t) == 32, "packed RomFS header");
 typedef struct { uint64_t raw; uint32_t bs, n; uint64_t *off; pthread_mutex_t mu; int64_t cblk; uint8_t *cbuf; } zfile_t;
 static zfile_t *g_zf[65536];
-static int zon(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_ROMFS_ZSTD"); on = e && atoi(e) > 0; if (on) LOG("fs: packed RomFS files (NXZR) read back (DM_ROMFS_ZSTD)"); } return on; }
+static int zon(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_ROMFS_ZSTD"); on = !e || atoi(e) > 0; if (on) LOG("fs: packed RomFS files (NXZR) read back (DM_ROMFS_ZSTD)"); } return on; }
 static int zhdr(int fd, zhdr_t *h) {   // 1: a valid packed file's header
     return pread(fd, h, sizeof *h, 0) == (ssize_t)sizeof *h && !memcmp(h->m, "NXZR", 4) && h->ver == 1 && h->bs >= 4096 && h->bs <= (1u << 24) && h->n == (h->raw + h->bs - 1) / h->bs;
 }

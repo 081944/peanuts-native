@@ -26,7 +26,7 @@ import java.util.Locale;
  * Custom GPU drivers (android/README.md "Custom GPU drivers"): a Vulkan driver zip in the layout Eden and other Android emulators use (the driver .so, anything it loads, and a
  * meta.json whose "libraryName" names the .so) is unpacked into the app's private files, gpu_drivers/<name>/, the only place a library can be loaded from (DriverZip). The one
  * picked here goes to the host as DM_VK_DRIVER=<that folder> (vka_driver.c loads it through libadrenotools); "System" passes nothing. A DM_VK_DRIVER line in env.txt wins.
- * The choice takes effect when the game starts. Driver binaries are never part of the APK or the repository. A zip comes from the system picker, Download… (DriverFetch),
+ * The choice takes effect when the game starts. The APK bundles a pinned Turnip for Snapdragon 8 Gen 2; binaries stay out of the repository. Other zips come from the system picker, Download… (DriverFetch),
  * the app's own Android/data/<app>/files/gpu_drivers/ or adb; the launcher never opens files in other folders (Download, …) by itself. Installs run off the UI thread
  * and a failed one is a message, never a crash.
  */
@@ -66,7 +66,8 @@ final class GpuDriver {
 
     /** The picked driver, null = the system's (also when the picked one was removed) */
     static Info selected(Context c) {
-        String s = Prefs.of(c).getString("gpu_driver", "");
+        String s = Prefs.of(c).contains("gpu_driver") ? Prefs.of(c).getString("gpu_driver", "") : BundledDriver.defaultDirectory();
+        if (s == null) return null;
         if (s.isEmpty()) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
         return null;
@@ -89,6 +90,7 @@ final class GpuDriver {
      *  system's (also when the picked one was removed) */
     static Info selected(Context c, String titleId) {
         String s = choice(c, titleId);
+        if (s == null && (Prefs.of(c).contains("gpu_driver") || BundledDriver.defaultDirectory() != null)) return selected(c);
         if (s == null) s = Prefs.recommendedDriver(c, titleId);
         if (s == null) return selected(c);
         if (s.equals(SYSTEM)) return null;

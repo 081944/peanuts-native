@@ -5,7 +5,7 @@ companion, opening straight into that game. The host, profiles and shaders are t
 Peanuts app; the APK adds only a small build description and the game's assets. The pack and RomFS
 stay outside the APK, at the paths the description names, so saves and game folders are unchanged.
 
-The framework lives on `peanuts-per-game`. A game branch (`re6`, `add-<title>`) merges that branch
+The framework lives on `peanuts-per-game`. A game branch (`re6`, `mgs4`, or another title) merges that branch
 and adds `dm/games/<title ID>/` and `android/games/<title ID>/`.
 
 ## Layout
@@ -117,8 +117,10 @@ Values used by the RE6 APK:
    python scripts/make_game_icon.py --game 01002A000CD48000 --source F:/Games/roms/RE6_dump/icon.jpg
    ```
 
-   This writes legacy and round mipmaps, an API 26+ adaptive icon and its background colour under
-   `android/games/<title ID>/res/`. The resource name is `config.json`'s `icon`.
+   This writes full-size rounded-square mipmaps under `android/games/<title ID>/res/`, without an
+   inset or border. Both launcher icon slots use the same artwork and shape. The resource name is
+   `config.json`'s `icon`. An adaptive icon is omitted because the device's mask can force a circle;
+   a launcher's own icon normalization remains a launcher setting.
 
 7. **Lower screen (optional).** Put a companion package under
    `assets/companions/<name>/dualscreen/manifest.json` and set `"companion": "companions/<name>"`.

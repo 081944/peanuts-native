@@ -19,7 +19,7 @@ public final class MenuFeel {
     private static boolean ready, haptics = true, sounds;
     private static long lastMove, lastOther;   // a step's tick waits for neither a held direction nor the firmer word of the same press
 
-    private static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("peanuts_panel", Context.MODE_PRIVATE); }
+    private static android.content.SharedPreferences prefs(Context c) { return dev.nxnative.android.RuntimePreferences.open(c, "peanuts_panel"); }
 
     public static boolean haptics(Context c) { return prefs(c).getBoolean("menu_haptics", true); }
     public static boolean sounds(Context c) { return prefs(c).getBoolean("menu_sounds", false); }

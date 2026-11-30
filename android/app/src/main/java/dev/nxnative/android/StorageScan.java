@@ -70,6 +70,7 @@ final class StorageScan {
     static final class Roots {
         final File ext, files, cache, noBackup;
         final List<File> saves = new ArrayList<>();
+        final List<File> portable = new ArrayList<>();
         /** ext: AppStorage.root; files: getFilesDir; cache: getCacheDir; noBackup: getNoBackupFilesDir (null for none) */
         Roots(File ext, File files, File cache, File noBackup) {
             this.ext = ext; this.files = files; this.cache = cache; this.noBackup = noBackup;
@@ -80,9 +81,11 @@ final class StorageScan {
         }
         /** A save folder elsewhere (picked in Folders, an older default): it, its insides and its siblings named after it are protected too */
         Roots save(File f) { if (f != null) saves.add(f); return this; }
+        Roots portable(File f) { if (f != null && !portable.contains(f)) portable.add(f); return this; }
         List<File> all() {
             List<File> l = new ArrayList<>();
             for (File f : new File[] {ext, files, cache, noBackup}) if (f != null) l.add(f);
+            l.addAll(portable);
             return l;
         }
     }
@@ -110,6 +113,14 @@ final class StorageScan {
             } catch (IOException ignored) { /* a root that cannot be resolved holds nothing */ }
         }
         if (!in) return "outside the app's folders: " + f;
+        for (File root : r.portable) {
+            try {
+                String rc = canon(root);
+                if (inside(c, rc) && !c.equals(canon(new File(root, "cache"))) && !inside(c, canon(new File(root, "cache")))
+                        && !c.equals(canon(new File(root, "logs"))) && !inside(c, canon(new File(root, "logs"))))
+                    return "game settings or migration records: " + f;
+            } catch (IOException e) { return "cannot resolve game data: " + root; }
+        }
         String name = new File(c).getName(), parent = new File(c).getParent();
         for (File s : r.saves) {
             String sc;
@@ -297,6 +308,16 @@ final class StorageScan {
         }
         // The games' temporary folders (DM_TEMP: temp/<title ID>); never temp/<id>_cache* (the game's cache storage) or anything else there
         for (File t : list(r.ext == null ? null : new File(r.ext, "temp"))) if (t.getName().matches(TITLE) && t.isDirectory()) add(r, out, Kind.GAME_TEMP, t, r.ext);
+        for (File data : r.portable) {
+            add(r, out, Kind.GAME_TEMP, new File(data, "cache"), data);
+            List<File> localLogs = new ArrayList<>();
+            for (File f : list(new File(data, "logs"))) if (f.getName().endsWith(".log")) localLogs.add(f);
+            localLogs.sort(null);
+            for (File f : localLogs.subList(0, Math.max(0, localLogs.size() - 1))) {
+                add(r, out, Kind.OLD_LOGS, f, data);
+                add(r, out, Kind.OLD_LOGS, new File(f.getParentFile(), f.getName().replaceFirst("\\.log$", "") + DIGEST), data);
+            }
+        }
         // PEANUTS: what the builds keep for the next one, per game (no_backup/reuse/<title ID>: dm/peanuts/reuse, the last shader library and the records; issue #120)
         for (File t : list(r.noBackup == null ? null : new File(r.noBackup, "reuse"))) if (t.getName().matches(TITLE) && t.isDirectory()) add(r, out, Kind.BUILD_CACHES, t, r.noBackup);   // PEANUTS
         // GPU drivers: a stopped install's leftovers (DriverZip.recover's rule: a .replaced-<name> is still needed while <name> is missing)
@@ -325,6 +346,11 @@ final class StorageScan {
      */
     static List<Item> gameData(Roots r, Listed g, List<Listed> listed) {
         List<Item> out = new ArrayList<>();
+        File data = GameDataFiles.data(new File(g.gameDir), g.titleId);
+        if (r.portable.contains(data)) {
+            add(r, out, Kind.GAME_DATA, new File(data, "cache"), data);
+            add(r, out, Kind.GAME_DATA, new File(data, "logs"), data);
+        }
         File packs = r.ext == null ? null : new File(r.ext, "packs");
         if (packs != null && g.packDir != null && within(g.packDir, packs)) {
             boolean shared = false;

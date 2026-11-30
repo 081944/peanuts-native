@@ -44,6 +44,7 @@ final class StorageUi {
         for (Profile p : Profile.all()) ids.add(p.titleId);
         for (Game g : games) {
             ids.add(g.titleId);
+            r.portable(GameDataFiles.data(new File(g.gameDir), g.titleId));
             r.save(Folders.save(c, g));
             r.save(Prefs.oldSaveDefault(new File(g.gameDir), g.titleId));
         }

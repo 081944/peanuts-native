@@ -6,6 +6,10 @@ import android.app.Application;
 public final class NxApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        new Thread(() -> {
+            try { BundledDriver.prepare(this); }
+            catch (Exception e) { android.util.Log.e("nxnative", "Bundled GPU driver preparation failed", e); }
+        }, "nx-bundled-driver").start();
         PickedNup.install(this);
         dev.peanuts.ui.AppScreens.install(this);   // PEANUTS: the app's pages in other processes keep the second display's page (dev.peanuts.ui.AppScreens)
     }

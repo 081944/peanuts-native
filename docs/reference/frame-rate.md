@@ -2,6 +2,14 @@
 
 Frame pacing: the host's frame step, engine frame limiters, present intervals and display rates. Each entry: symptom, cause, fix, the games it was found on. The [symptom index](../agents/symptoms.md) lists every symptom.
 
+### Fixed GPU floor by default (Android)
+
+- **Symptom:** the APK requests a highest-clock GPU floor even when frames have spare time.
+- **Cause:** the existing adaptive controller was opt-in (`DM_VK_GPU_FLOOR_AUTO=0` by default), while `DM_VK_GPU_FLOOR` defaults to 100. This is a floor request, subject to platform thermal and performance limits, not proof of the GPU's physical maximum clock.
+- **Fix:** default `DM_VK_GPU_FLOOR_AUTO` to 1. The existing controller releases or lowers the floor with frame headroom and raises it near the shortest frame deadline; 100 remains its ceiling and explicit 0 retains the fixed mode. Host-DCVS KGSL devices with binary constraints use governor/highest states rather than treating intermediate percentages as proportional frequencies.
+- **Check:** a fresh test APK on Thor with Turnip R8, without an adaptive environment override, logged the auto controller and 220 MHz at 59.9 fps in a light RE6 scene. Earlier live comparisons observed 348 and 550 MHz. Charging and changing scenes preclude a quantified power-saving claim. Heavy scenes can retain the highest floor.
+- **Found on:** Resident Evil 6 (game branch).
+
 ## Frame step
 
 ### Frame cap checked and used from the same sample

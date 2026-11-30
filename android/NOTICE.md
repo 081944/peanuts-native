@@ -125,3 +125,4 @@ It lives under `dm/host/android/` so the Mac and iPhone builds do not include it
 from Recompia revision `75dae2f2ccdada74e6b8ba12ea7de30560a84221`, whose file carries `SPDX-License-Identifier: GPL-3.0-or-later`.
 The Android adaptation keeps the game's original aspect field and corrects its completed projection. The GPL implementation lives under
 `dm/host/android/` so the Mac and iPhone host builds do not include it; the MIT files retain their own license.
+The APK also includes K11MCH1's Mesa Turnip v26.0.0 R8 driver, standard a7xx package, from https://github.com/K11MCH1/AdrenoToolsDrivers/releases/tag/v26.0.0-rc08. Mesa source and license information: https://gitlab.freedesktop.org/mesa/mesa and https://docs.mesa3d.org/license.html. The exact archive URL and SHA-256 are pinned in `app/bundled-driver.json`; no driver binary is tracked in the repository.

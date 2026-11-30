@@ -181,7 +181,7 @@ final class Up {
 
     // ---- Settings ----
 
-    static SharedPreferences prefs(Context c, String name) { return c.getSharedPreferences(name, Context.MODE_MULTI_PROCESS); }   // Prefs.open's mode: the game and the Prepare service read them too
+    static SharedPreferences prefs(Context c, String name) { return dev.nxnative.android.RuntimePreferences.open(c, name); }
 
     static String buildId() throws ReflectiveOperationException { return str(call(k("Prefs"), null, "buildId", new Class<?>[0])); }
 

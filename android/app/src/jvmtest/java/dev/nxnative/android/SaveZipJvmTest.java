@@ -55,11 +55,28 @@ public final class SaveZipJvmTest {
 
     public static void main(String[] args) throws Exception {
         File t = new File(args[0]);
+        if (args.length > 1 && args[1].equals("paths")) { saveLocations(t); System.out.println("ok " + n); return; }
         where(t);
         roundTrip(t);
         unpacking(t);
         gone();
+        saveLocations(t);
         System.out.println("ok " + n);
+    }
+
+    static void saveLocations(File t) throws IOException {
+        File a = new File(t, "GameA"), b = new File(t, "GameB");
+        a.mkdirs(); b.mkdirs();
+        check(GameFile.defaultSave(a, "A").equals(new File(a, "save")), "a dump's default save is inside that game");
+        check(GameFile.defaultSave(b, "B").equals(new File(b, "save")), "different dumps do not share saves");
+        File archive = new File(t, "archive.nup");
+        write(archive, "archive fixture");
+        check(GameFile.defaultSave(archive, "A").equals(new File(t.getAbsoluteFile(), "A-work/save")), "an archive gets its own title's work/save");
+        check(!GameFile.defaultSave(archive, "A").equals(GameFile.defaultSave(archive, "B")), "archives beside each other cannot share a title's default save");
+        File existing = new File(a, "save/progress");
+        write(existing, "keep this save");
+        GameFile.defaultSave(a, "A");
+        check(read(existing).equals("keep this save"), "resolving the default does not change existing save data");
     }
 
     static void where(File t) {
@@ -170,6 +187,6 @@ public final class SaveZipJvmTest {
         check(GameFile.saveGone("/sd/saves/A", false, true), "picked, not there: gone");
         check(!GameFile.saveGone("/sd/saves/A", true, true) && !GameFile.saveGone(null, false, true) && !GameFile.saveGone("/sd/saves/A", false, false),
                 "there, not picked, or not to be told without access: not gone");
-        check(GameFile.saveGoneText("A").equals("The save folder A is gone. Use the app's save, or pick the folder again."), "the save sentence");
+        check(GameFile.saveGoneText("A").equals("The save folder A is gone. Use the game's default save, or pick the folder again."), "the save sentence");
     }
 }

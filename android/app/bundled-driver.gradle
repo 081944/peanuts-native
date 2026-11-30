@@ -1,0 +1,39 @@
+// Every APK carries the same pinned, offline driver. Only the cache contains binaries.
+def driverManifest = file('bundled-driver.json')
+def driverAssets = layout.buildDirectory.dir('generated/nxdriver/assets')
+def bundledDriver = tasks.register('nxBundledDriver') {
+    inputs.file(driverManifest)
+    outputs.dir(driverAssets)
+    doLast {
+        def pin = new groovy.json.JsonSlurper().parse(driverManifest)
+        def cache = file("../../.local/drivers/Turnip_v26.0.0_R8.zip")
+        def digest = { File f ->
+            def md = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { s -> byte[] b = new byte[65536]; int n; while ((n = s.read(b)) != -1) md.update(b, 0, n) }
+            md.digest().encodeHex().toString()
+        }
+        if (!cache.isFile() || digest(cache) != pin.sha256) {
+            cache.parentFile.mkdirs()
+            def partial = new File(cache.path + '.partial')
+            try {
+                def conn = new URI(pin.url).toURL().openConnection()
+                conn.connectTimeout = 30000
+                conn.readTimeout = 60000
+                conn.getInputStream().withCloseable { src -> partial.withOutputStream { dst -> dst << src } }
+                if (digest(partial) != pin.sha256) throw new GradleException('Bundled Turnip SHA-256 mismatch')
+                java.nio.file.Files.move(partial.toPath(), cache.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally { partial.delete() }
+        }
+        new java.util.zip.ZipFile(cache).withCloseable { zip ->
+            def lib = zip.getEntry(pin.library)
+            if (zip.getEntry('meta.json') == null || lib == null || lib.size != pin.librarySize)
+                throw new GradleException('Bundled Turnip has an unexpected driver layout')
+        }
+        def target = new File(driverAssets.get().asFile, 'drivers')
+        target.mkdirs()
+        java.nio.file.Files.copy(cache.toPath(), new File(target, 'turnip.zip').toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        java.nio.file.Files.copy(driverManifest.toPath(), new File(target, 'bundled-driver.json').toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+android.sourceSets.main.assets.srcDir(driverAssets)
+tasks.named('preBuild') { dependsOn bundledDriver }

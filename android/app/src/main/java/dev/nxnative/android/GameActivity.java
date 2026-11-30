@@ -94,6 +94,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        String dataId = getIntent().getStringExtra("title_id"), dataGame = getIntent().getStringExtra("game");
+        if (dataId != null && dataGame != null) RuntimePreferences.activate(this, dataId, new File(dataGame));
         dev.peanuts.ui.GameControls.host(controlsHost = peanutsControls());   // PEANUTS: the stats page's console mode and frame rate cap pop-ups
         peanutsCtl = dev.peanuts.ctl.GameLink.register(this);   // PEANUTS: the same controls for the adb control's game command, from the launcher's process
         fitOrientation();
@@ -177,6 +179,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Auto with a gamepad connected, or Off: the handle goes with the controls (Back or a gamepad's Home button opens the panel)
         controls.onSwitch = v -> handle.setVisibility(v ? View.VISIBLE : View.GONE);
         controls.setMode(TouchControls.mode(this));
+        refreshTouchGamepads();   // Presence is known before the host assigns players or receives the first button.
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> handle.setTranslationY((b - t) * 0.3f - 70 * dp));
         InGamePanel.attach(this, root, panel);   // PEANUTS: the game menu at the left (dev.peanuts.ingame.GameMenu) and its swipe in from the left edge
         // Paused (pause(): the in-game panel's Pause, or the screen coming back with pause-on-return on): the game is suspended until a tap, or A / Start on a gamepad.
@@ -499,10 +502,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private String saveHow = "new", saveNote;
 
     /**
-     * The game's save folder: the one picked in Folders, else the app's own saves/&lt;id&gt; (AppStorage.save; the device save beside it). An older version's save in
-     * the old default folder beside the game (&lt;Switch2 root&gt;/saves/&lt;id&gt; for the play app, saves-test/&lt;id&gt; for the test app: Prefs.oldSaveDefault) is
-     * copied in once, when the app's save is empty (defaultSave, SaveMigrate). An empty folder is then filled from the private save of the first versions
-     * (&lt;app files&gt;/save/&lt;id&gt;, "migrated"), else from &lt;Switch2 root&gt;/save-seed/&lt;id&gt; (seeded). Falls back to that private folder.
+     * The game's save folder: the one picked in Folders, else its own save/ (GameFile.defaultSave). Older app and shared saves are copied only into an empty
+     * default by SaveMigrate, checked under both locks. An empty folder can then be filled from the legacy private save or seed. An unusable folder stops the start.
      */
     private File saveDir(File files, File game, String id) throws IOException {
         File priv = new File(files, "save/" + id);
@@ -536,34 +537,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (!isEmpty(seed)) { copyTree(seed, dir); saveHow = "seeded"; return dir; }
             return dir;
         } catch (IOException | RuntimeException e) {
-            saveNote = "save folder " + dir + " unusable (" + e.getMessage() + "), using the app's private folder";
-            saveHow = isEmpty(priv) ? "new" : "existing";
-            return mkdirs(priv);
+            throw new IOException("Cannot use save folder " + dir + ": " + e.getMessage(), e);
         }
     }
 
-    /**
-     * The default save: the app's saves/&lt;id&gt;, after the one-time copy of the old default's save into it (SaveMigrate: checked file by file, under both saves'
-     * locks, never over a save the app has, the old folder only read). When the copy fails, this start plays the old folder, as before, and says so; the next start
-     * tries again. Once copied (Prefs.migratedFrom), the app's save is the game's for good
-     */
-    private File defaultSave(File game, String id) {
-        File app = AppStorage.save(this, id), old = Prefs.oldSaveDefault(game, id);
-        if (Prefs.migratedFrom(this, id) != null) return app;
-        SaveMigrate.Result r = SaveMigrate.migrate(old, app);
-        switch (r.state) {
-            case COPIED:
-                Prefs.migratedFrom(this, id, old.getPath());
-                saveNote = "copied once from " + old + " (" + r.copied.files + " files, " + SaveStore.size(r.copied.bytes) + ", checked); that folder is kept as it was";
-                Toast.makeText(this, "Your save was copied into the app's storage (" + app + "). The old folder " + old + " is kept as it was.", Toast.LENGTH_LONG).show();
-                return app;
-            case FAILED:
-                saveNote = "not copied into the app's storage (" + r.message + "): this start plays the save in " + old + "; the next start tries again";
-                Toast.makeText(this, "Your save could not be copied into the app's storage (" + r.message + "). This start plays it where it is, " + old + ".", Toast.LENGTH_LONG).show();
-                return old;
-            default:   // the app has a save already, or there is none to copy
-                return app;
+    /** Keep the default with the game; import an older save only if this destination is empty. */
+    private File defaultSave(File game, String id) throws IOException {
+        File target = GameFile.defaultSave(game, id);
+        for (File old : new File[] {AppStorage.save(this, id), Prefs.oldSaveDefault(game, id)}) {
+            SaveMigrate.Result r = SaveMigrate.migrate(old, target);
+            if (r.state == SaveMigrate.State.FAILED)
+                throw new IOException("Cannot copy the existing save from " + old + " to " + target + ": " + r.message);
+            if (r.state == SaveMigrate.State.COPIED) {
+                saveNote = "copied once from " + old + " (" + r.copied.files + " files, checked); the original folder is kept";
+                break;
+            }
         }
+        return target;
     }
 
     private static boolean isEmpty(File d) { String[] l = d.list(); return l == null || l.length == 0; }
@@ -792,6 +782,23 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private String badDriverLine;   // PEANUTS: KnownDrivers.logLine of the driver the check ran, null for none
     private static final long READINESS_WAIT_MS = 8000;
 
+    private boolean bundledDriverReady, bundledDriverPreparing;
+    private boolean bundledDriverHold() {
+        if (bundledDriverReady) return false;
+        if (bundledDriverPreparing) return true;
+        bundledDriverPreparing = true;
+        overlay.setText("Preparing GPU driver…");
+        new Thread(() -> {
+            try {
+                BundledDriver.prepare(getApplicationContext());
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) { bundledDriverReady = true; start(); } });
+            } catch (Exception e) {
+                ui.post(() -> fail("Bundled GPU driver could not be prepared: " + GpuDriver.why(e)));
+            }
+        }, "nx-driver-prepare").start();
+        return true;
+    }
+
     /** true: the start waits for the check (it calls start() again when the player may go on) */
     private boolean readinessHold(String id, Pack pack) {   // PEANUTS: pass the pack build for FPSLocker selection
         if (readinessDone) return false;
@@ -1000,6 +1007,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             Pack pack = Pack.read(packDir);
             String romfs = pack.romfsPath(game);   // a folder's RomFS folder, or <file>.nup:<selector>/romfs (NUP.md)
             if (romfs == null) throw new IOException(Nup.isNup(game) ? game.getName() + " has no " + pack.romfsSelector() + " with a RomFS" : "no RomFS in " + game);
+            RuntimePreferences.prepare(this, game, id);
+            if (bundledDriverHold()) return;
             if (readinessHold(id, pack)) return;   // after the pack's own checks (a missing pack says so first), before the save is locked or anything is written (PEANUTS: pack build)
             // A .nup used where it is (PickedNup): the host gets a descriptor of it, fd:<n>/<name>, wherever it would get the file's path (DM_ROMFS, the add-on links);
             // it stays open for this process's life, and the host duplicates it for each image it opens (nup_image.h)
@@ -1022,17 +1031,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String saveId = pack.application.isEmpty() ? id : pack.application;
             File save = dev.peanuts.build.ShaderCapture.save(this);   // PEANUTS: a preparation boot never opens the player's save
             if (save == null) { save = saveDir(files, game, saveId); beforeNewBuild(save, game, id, saveId, packDir); }   // PEANUTS: beforeNewBuild (#514)
-            File temp = mkdirs(new File(files, "temp/" + id)), root = mkdirs(new File(files, "root"));   // PEANUTS: save is chosen above
+            File cache = GameDataFiles.cache(game, id);
+            File temp = mkdirs(new File(cache, "temp")), root = mkdirs(new File(cache, "root"));
             // The DLC links live in internal app storage: the external files folder is shared storage (FUSE), which refuses symbolic links (errno not yet confirmed on a phone; a refused link is now a [RED] line), so
             // every link failed there and no game saw its DLC (docs/reference/packing.md "DLC links in shared storage"). Their targets stay where they are
             File aoc = aocLinks(mkdirs(new File(getFilesDir(), "aoc/" + id)), game, pack, nupFd);
             Pack.removeDir(new File(files, "aoc/" + id));   // the folder earlier builds used (empty, or links on a device that took them)
-            log = new File(LogProvider.dir(this), id + "-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".log");
+            log = new File(LogProvider.dir(this, id), id + "-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".log");
             pruneLogs(id);
             ExitWatch.log(log);
             List<String> env = new ArrayList<>(List.of(
                     "DM_ROMFS=" + romfs, "DM_SAVE=" + save, "DM_TEMP=" + temp, "DM_ROOT=" + root, "DM_AOC_DIR=" + aoc,
-                    "HOME=" + files, "TMPDIR=" + getCacheDir(), "DM_BUILD_COMMIT=" + BuildConfig.NX_COMMIT,
+                    "HOME=" + GameDataFiles.data(game, id), "TMPDIR=" + mkdirs(new File(cache, "tmp")), "DM_BUILD_COMMIT=" + BuildConfig.NX_COMMIT,
                     "DM_CTL=" + new File(files, "ctl.txt"), "NX_EXIT_RECORD=" + ExitWatch.record(this)));   // live control lines (android/TESTING.md "Live control", android/tools/nxctl.sh); DM_CTL= in env.txt turns it off
             env.addAll(dev.peanuts.build.GenericProfile.envLines(this, id, packDir));   // PEANUTS: packDir: a modded variant's own profile.bin (GenericProfile)   // PEANUTS: -PnxGenericHost=true DM_PROFILE_PATH/DM_PROFILE_SEED; empty list otherwise
             env.add(0, "NX_BUILD_TAG=" + Prefs.buildTag(this) + " \u00b7 signer " + Prefs.signerId(this));   // nxlaunch.c writes it as the log's first line; the signer says which key signed the APK (Signer)
@@ -1119,7 +1129,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             controls.setAspect(picAspect);
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
-            int r = Native.start(args, env.toArray(new String[0]), log.getPath(), files.getPath());
+            int r = Native.start(args, env.toArray(new String[0]), log.getPath(), GameDataFiles.data(game, id).getPath());
             if (r != 0) throw new IOException("the host did not start (" + r + (r == -1 ? ": a start was already tried in this process" : "") + ")");
             // Rumble (Game settings, Settings) once the host has its environment and the log (Native.start): its DM_RUMBLE / DM_RUMBLE_GAIN are read then, and the
             // setup lines reach the game's log. Pads registered before get their vibrator now
@@ -1410,7 +1420,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** The newest KEEP_LOGS logs of this game are kept (each game's logs are <title ID>-<time>.log: one game's runs never push another's out) */
     private void pruneLogs(String id) {
-        File[] logs = LogProvider.dir(this).listFiles((d, n) -> n.startsWith(id + "-") && n.endsWith(".log"));
+        File[] logs = LogProvider.dir(this, id).listFiles((d, n) -> n.startsWith(id + "-") && n.endsWith(".log"));
         if (logs == null || logs.length < KEEP_LOGS) return;
         Arrays.sort(logs, Comparator.comparingLong(File::lastModified));
         for (int i = 0; i <= logs.length - KEEP_LOGS; i++) { logs[i].delete(); ExitWatch.digestOf(logs[i]).delete(); }   // and its digest (the notice's), if any
@@ -1717,6 +1727,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onResume() {
         super.onResume();
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors
+        if (controls != null) refreshTouchGamepads();
         if (!started) return;
         Native.lifecycle(3);
         rotationWatch.resume();   // PEANUTS: told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
@@ -1788,12 +1799,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         InputDevice d = InputDevice.getDevice(id);
         if (order != null && gamepadLike(d)) order.connected(pad(d));
         deviceAxes.remove(id);
+        refreshTouchGamepads();
     }
     @Override public void onInputDeviceRemoved(int id) {
         Native.deviceRemoved(id); deviceAxes.remove(id);
         if (padMotion != null) padMotion.detach(id);
         if (order != null) order.removed(id);
-        if (pads.remove(id)) controls.setGamepad(!pads.isEmpty());
+        pads.remove(id);
+        refreshTouchGamepads();
     }
     private void padConnected(int id) {
         if (!pads.add(id)) return;
@@ -1801,7 +1814,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (rumble != null) rumble.route(id);
         if (padMotion != null) padMotion.attach(id);
     }
-    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); }
+    @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); refreshTouchGamepads(); }
+
+    /** Touch visibility follows attached controllers, independently of when they get a player. */
+    private void refreshTouchGamepads() {
+        boolean connected = !pads.isEmpty();
+        String chosen = Prefs.padFirst(this);
+        for (int deviceId : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(deviceId);
+            if (gamepadLike(d) && PadOrder.rank(pad(d), chosen) <= PadOrder.BUILT_IN) {
+                connected = true;
+                break;
+            }
+        }
+        controls.setGamepad(connected);
+    }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (dev.peanuts.build.ShaderCapture.active(this) && gamepad(e.getSource())) return true;   // PEANUTS: no gameplay input during preparation
