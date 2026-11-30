@@ -1149,6 +1149,100 @@ static int64_t img_serve(romfs_img *img, int64_t k, const char *path) {
 // PEANUTS end
 // Xbox button labels (DM_XBOX_LABELS=1, below h_fs_GetFileOpenMode): a font archive the game opens is served patched from memory; -1 when it is not one or the patch did not apply
 static int labels_open(const char *path, int mode);
+// ---------- Packed RomFS files (NXZR; DM_ROMFS_ZSTD=1) ----------
+// A RomFS tree packed by nx2android (porter/romfs_pack.py) keeps each file it packs as the original bytes in zstd blocks: header {'NXZR', u32 1, u64 raw size,
+// u32 block size, u32 block count n, u64 0}, u64 offsets[n + 1], then each block, stored as it is when as long as its raw bytes, else one zstd frame
+// (nx2android dm/host/hle_fs.c). A read-only mount's file that starts with a valid NXZR header is therefore read, sized and listed as its original:
+// pread is replaced by "decompress the blocks the read covers", and GetFileSize / the directory entry size report the header's raw size. Only the last
+// partial block of a file is cached (in a buffer made at its first partial-block read); decoders and their input buffers come from a small pool, so a game
+// that starts loader threads again and again does not leave one decoder behind per thread. Off by default: DM_ROMFS_ZSTD=1 (the value nx2android's env.txt sets)
+// turns it on; without it every file is served as stored, which is what an unpacked tree wants. zstd is linked as DM_NUP_ZSTD (nup_image.h, android/host/CMakeLists.txt)
+#ifdef DM_NUP_ZSTD
+typedef struct ZSTD_DCtx_s ZSTD_DCtx;
+ZSTD_DCtx *ZSTD_createDCtx(void);
+size_t ZSTD_freeDCtx(ZSTD_DCtx *);
+size_t ZSTD_decompressDCtx(ZSTD_DCtx *, void *, size_t, const void *, size_t);
+unsigned ZSTD_isError(size_t);
+typedef struct { char m[4]; uint32_t ver; uint64_t raw; uint32_t bs, n; uint64_t z; } zhdr_t;
+_Static_assert(sizeof(zhdr_t) == 32, "packed RomFS header");
+typedef struct { uint64_t raw; uint32_t bs, n; uint64_t *off; pthread_mutex_t mu; int64_t cblk; uint8_t *cbuf; } zfile_t;
+static zfile_t *g_zf[65536];
+static int zon(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_ROMFS_ZSTD"); on = e && atoi(e) > 0; if (on) LOG("fs: packed RomFS files (NXZR) read back (DM_ROMFS_ZSTD)"); } return on; }
+static int zhdr(int fd, zhdr_t *h) {   // 1: a valid packed file's header
+    return pread(fd, h, sizeof *h, 0) == (ssize_t)sizeof *h && !memcmp(h->m, "NXZR", 4) && h->ver == 1 && h->bs >= 4096 && h->bs <= (1u << 24) && h->n == (h->raw + h->bs - 1) / h->bs;
+}
+static zfile_t *zf_open(int fd) {
+    zhdr_t h; if (!zhdr(fd, &h)) return NULL;
+    zfile_t *z = calloc(1, sizeof *z); uint64_t *off = malloc(8 * ((size_t)h.n + 1));
+    if (!z || !off || pread(fd, off, 8 * ((size_t)h.n + 1), sizeof h) != (ssize_t)(8 * ((size_t)h.n + 1))) { free(z); free(off); LOG("[RED] fs: a packed RomFS file's block table could not be read (fd %d)", fd); return NULL; }
+    z->raw = h.raw; z->bs = h.bs; z->n = h.n; z->off = off; z->cbuf = NULL; z->cblk = -1; pthread_mutex_init(&z->mu, NULL);
+    return z;
+}
+static void zf_close(int fd) { zfile_t *z = g_zf[fd & 0xffff]; if (!z) return; g_zf[fd & 0xffff] = NULL; pthread_mutex_destroy(&z->mu); free(z->off); free(z->cbuf); free(z); }
+// The decoder pool: up to ZDEC_KEEP idle decoders (a ZSTD_DCtx and an input buffer of up to one block) are kept for the next read; a read that finds none
+// makes one, and one returned beyond that is freed, so the memory stays bounded whatever the number of threads that ever read
+enum { ZDEC_KEEP = 8 };
+typedef struct { ZSTD_DCtx *dc; uint8_t *in; size_t cap; } zdec_t;
+static zdec_t g_zdec[ZDEC_KEEP]; static int g_nzdec; static pthread_mutex_t g_zdec_mu = PTHREAD_MUTEX_INITIALIZER;
+static zdec_t zdec_get(void) { zdec_t d = {0}; pthread_mutex_lock(&g_zdec_mu); if (g_nzdec) d = g_zdec[--g_nzdec]; pthread_mutex_unlock(&g_zdec_mu); return d; }
+static void zdec_put(zdec_t d) {
+    pthread_mutex_lock(&g_zdec_mu); int kept = g_nzdec < ZDEC_KEEP; if (kept) g_zdec[g_nzdec++] = d; pthread_mutex_unlock(&g_zdec_mu);
+    if (!kept) { ZSTD_freeDCtx(d.dc); free(d.in); }
+}
+static int zf_block(const zfile_t *z, int fd, uint32_t b, uint8_t *out) {   // block b's raw bytes into out (its length); 0 = done
+    uint64_t len = z->off[b + 1] - z->off[b], want = b + 1 < z->n ? z->bs : z->raw - (uint64_t)b * z->bs;
+    zdec_t d = zdec_get(); int bad = 0;
+    if (len > d.cap) { uint8_t *p = realloc(d.in, len); if (p) { d.in = p; d.cap = len; } else bad = 1; }
+    for (uint64_t got = 0; !bad && got < len;) { ssize_t r = pread(fd, d.in + got, len - got, (off_t)(z->off[b] + got)); if (r < 0 && errno == EINTR) continue; if (r <= 0) bad = 1; else got += (uint64_t)r; }
+    if (!bad && len == want) memcpy(out, d.in, want);
+    else if (!bad) {
+        if (!d.dc && !(d.dc = ZSTD_createDCtx())) bad = 1;
+        else { size_t r = ZSTD_decompressDCtx(d.dc, out, want, d.in, len); bad = ZSTD_isError(r) || r != want; }
+    }
+    zdec_put(d);
+    return bad ? -1 : 0;
+}
+static int zf_read(zfile_t *z, int fd, uint64_t off, uint8_t *dst, size_t n, size_t *got) {   // as pread, short only at the end of the file
+    *got = 0; if (off >= z->raw) return 0;
+    if (n > z->raw - off) n = (size_t)(z->raw - off);
+    while (*got < n) {
+        uint64_t p = off + *got; uint32_t b = (uint32_t)(p / z->bs); size_t bo = (size_t)(p % z->bs), blen = b + 1 < z->n ? z->bs : (size_t)(z->raw - (uint64_t)b * z->bs), take = blen - bo;
+        if (take > n - *got) take = n - *got;
+        if (!bo && take == blen) { if (zf_block(z, fd, b, dst + *got)) return -1; }   // a whole block: straight into the destination
+        else {
+            pthread_mutex_lock(&z->mu);
+            if (!z->cbuf && !(z->cbuf = malloc(z->bs))) { pthread_mutex_unlock(&z->mu); return -1; }   // the first partial-block read of this file
+            int bad = z->cblk != (int64_t)b && zf_block(z, fd, b, z->cbuf); if (!bad) { z->cblk = b; memcpy(dst + *got, z->cbuf + bo, take); } else z->cblk = -1;
+            pthread_mutex_unlock(&z->mu); if (bad) return -1;
+        }
+        *got += take;
+    }
+    return 0;
+}
+static int zf_size(int dfd, const char *name, struct stat *st) {   // a directory entry's size: the original's for a packed file (st->st_size changed)
+    if (!zon() || !S_ISREG(st->st_mode) || st->st_size < (off_t)sizeof(zhdr_t)) return 0;
+    int fd = openat(dfd, name, O_RDONLY); if (fd < 0) return 0;
+    zhdr_t h; int k = zhdr(fd, &h); close(fd);
+    if (k) st->st_size = (off_t)h.raw;
+    return k;
+}
+// Called on a plain open of a read-only mount: keeps the file's block table for ReadFile/GetFileSize (a file that is not packed keeps no state)
+static void zf_attach(int fd, int ro, int mode) {
+    if (!zon() || !ro || (mode & (MODE_WRITE | MODE_APPEND))) return;
+    zf_close(fd);
+    g_zf[fd & 0xffff] = zf_open(fd);
+}
+static int zf_has(int fd) { return zon() && g_zf[fd & 0xffff] != NULL; }
+static int zf_read_at(int fd, uint64_t off, void *dst, size_t n, size_t *got) { return zf_read(g_zf[fd & 0xffff], fd, off, dst, n, got); }
+static int64_t zf_raw_size(int fd) { return (int64_t)g_zf[fd & 0xffff]->raw; }
+#else   // packed files are made for the Android ports only
+static inline void zf_attach(int fd, int ro, int mode) { (void)fd; (void)ro; (void)mode; }
+static inline int zf_has(int fd) { (void)fd; return 0; }
+static inline int zf_read_at(int fd, uint64_t off, void *dst, size_t n, size_t *got) { (void)fd; (void)off; (void)dst; (void)n; (void)got; return -1; }
+static inline int64_t zf_raw_size(int fd) { (void)fd; return -1; }
+static inline void zf_close(int fd) { (void)fd; }
+static inline int zf_size(int dfd, const char *name, struct stat *st) { (void)dfd; (void)name; (void)st; return 0; }
+#endif
 // PEANUTS begin: use detached image slot (si, gen) and img_get_handle_ref without g_path_lock
 static void img_ref_cleanup(int *si) { if (*si >= 0) img_put_ref(*si); }
 HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Result, h_fs_OpenFile, uint64_t *out, const char *path, int mode) { dm_thread_service_request();
@@ -1182,6 +1276,7 @@ HLE_FORCE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", "fsp-srv → open(2)", Re
     if (S_ISDIR(st.st_mode)) { close(fd); return RES_PATH_NOT_FOUND; }
     if (fd >= (int)sizeof g_fmode) die("fd beyond the table");
     g_fmode[fd] = (uint8_t)mode; *out = FH_OUT(fd);
+    zf_attach(fd, ro, mode);   // packed RomFS file (NXZR) on a read-only mount: reads decompress its blocks
     { const char *c = strchr(path, ':'); size_t ln = c ? (size_t)(c - path) : 0; uint16_t token = 0;
       for (int i = 0; c && i < g_nmnt; i++) if (strlen(g_mnt[i].name) == ln && !strncmp(g_mnt[i].name, path, ln) && g_mnt[i].txn_root >= 0) { token = (uint16_t)(g_mnt[i].txn_root + 1); break; }
       atomic_store(&g_ftxn[fd], token); }
@@ -1232,6 +1327,10 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
     }
     uint64_t fst0 = now_ns();
     dm_guest_write_prepare(buf, sz);   // The destination may be a texture pool page write-protected by the graphics layer: a kernel write to a read-only page returns EFAULT instead of page-faulting, so unprotect and mark dirty first
+    if (zf_has(fd)) {   // a packed RomFS file (NXZR): decompressed in user space, so a page protected again meanwhile faults into the tracker's handler as any guest write does
+        if (zf_read_at(fd, (uint64_t)off, buf, sz, &got)) { LOG("[RED] fs ReadFile: packed RomFS file fd %d at %#llx+%#zx could not be read or decompressed", fd, (long long)off, sz); errno = EIO; return err_res("packed read", "fd"); }
+        sz = got;   // the loop below does nothing more
+    }
     while (got < sz) {
         ssize_t r = pread(fd, (uint8_t *)buf + got, sz - got, base + off + got);
         if (r < 0) { if (errno == EINTR) continue;
@@ -1296,6 +1395,7 @@ HLE_FORCE("_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE", "fsp-srv → fstat(2)", 
         *out = (int64_t)g_imgs[si].img->e[k].b; return RES_OK;
     }
     // PEANUTS end
+    if (zf_has((int)h)) { *out = zf_raw_size((int)h); return RES_OK; }   // a packed RomFS file (NXZR): the original's size
     struct stat st; if (fstat((int)h, &st)) return err_res("fstat", "fd");
     *out = st.st_size; return RES_OK;
 }
@@ -1324,6 +1424,7 @@ HLE_FORCE("_ZN2nn2fs9CloseFileENS0_10FileHandleE", "fsp-srv → close(2)", void,
     // PEANUTS end
     if (!h) return;   // the null handle after a failed open (see ReadFile): do not touch fd 0
     g_fmode[(int)h & 0xffff] = 0; atomic_store(&g_ftxn[(int)h & 0xffff], 0);
+    zf_close((int)h);   // a packed RomFS file (NXZR): its block table and partial-block buffer
     close((int)h); }
 HLE_FORCE("_ZN2nn2fs15GetFileOpenModeENS0_10FileHandleE", "fsp-srv; the open mode is recorded by the host", int, h_fs_GetFileOpenMode, uint64_t h) { h = FH_IN(h); return IMG_H(h) ? MODE_READ : g_fmode[(int)h & 0xffff]; }
 
@@ -1608,7 +1709,7 @@ HLE_FORCE("_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc", "fsp-srv → 
 }
 
 // ---------- Directories ----------
-typedef struct { DIR *d; char path[1024]; DIR *od; char opath[1024]; DirectoryEntry *snap; int64_t nsnap, psnap; int mode; } dirh_t;
+typedef struct { DIR *d; char path[1024]; DIR *od; char opath[1024]; DirectoryEntry *snap; int64_t nsnap, psnap; int mode; int ro; } dirh_t;
 static void dir_snapshot(dirh_t *h, const mount_t *m, const char *rest) {
     char fwd[1024]; rest = fwd_slashes(rest, fwd, sizeof fwd);
     char *roots = strdup(m->overlay);
@@ -1650,7 +1751,7 @@ static void dir_snapshot(dirh_t *h, const mount_t *m, const char *rest) {
         strlcpy(h->snap[j].name, names[j], sizeof h->snap[j].name);
         snprintf(rel, 2048, "%s/%s", rest, names[j]);
         struct stat st; int64_t k;
-        if (rom_overlay_path(m, rel, resolved, 1024)) { if (!stat(resolved, &st)) { h->snap[j].type = S_ISDIR(st.st_mode) ? ENT_DIR : ENT_FILE; h->snap[j].size = S_ISDIR(st.st_mode) ? 0 : st.st_size; } }
+        if (rom_overlay_path(m, rel, resolved, 1024)) { if (!stat(resolved, &st)) { if (m->ro) zf_size(AT_FDCWD, resolved, &st); h->snap[j].type = S_ISDIR(st.st_mode) ? ENT_DIR : ENT_FILE; h->snap[j].size = S_ISDIR(st.st_mode) ? 0 : st.st_size; } }
         else if (m->img && (k = img_find(m->img, rel)) >= 0) { h->snap[j].type = m->img->e[k].type ? ENT_FILE : ENT_DIR; h->snap[j].size = m->img->e[k].type ? (int64_t)m->img->e[k].b : 0; }
     }
     free(resolved); free(rel); free(guest); free(parent); free(all); free(names); free(roots);
@@ -1680,8 +1781,10 @@ HLE_FORCE("_ZN2nn2fs13OpenDirectoryEPNS0_15DirectoryHandleEPKci", "fsp-srv → o
     if (!h) { int e = errno; closedir(d); errno = e; return err_res("directory allocation", hp); }
     h->d = d; strlcpy(h->path, hp, sizeof h->path); h->mode = mode;
     const char *c = strchr(path, ':');
-    if (c) for (int i = 0; i < g_nmnt; i++) if (g_mnt[i].overlay[0] && strlen(g_mnt[i].name) == (size_t)(c - path) && !strncmp(g_mnt[i].name, path, (size_t)(c - path))) {
-        dir_snapshot(h, &g_mnt[i], c + 1); break;
+    if (c) for (int i = 0; i < g_nmnt; i++) if (strlen(g_mnt[i].name) == (size_t)(c - path) && !strncmp(g_mnt[i].name, path, (size_t)(c - path))) {
+        h->ro = g_mnt[i].ro;   // packed RomFS files (NXZR) list with their original's size (ReadDirectory)
+        if (g_mnt[i].overlay[0]) dir_snapshot(h, &g_mnt[i], c + 1);
+        break;
     }
     *out = (uint64_t)h; return RES_OK;
 }
@@ -1695,7 +1798,7 @@ HLE_FORCE("_ZN2nn2fs13ReadDirectoryEPlPNS0_14DirectoryEntryENS0_15DirectoryHandl
         // a directory's type comes from d_type without stat; files need a size, taken with fstatat relative to the directory fd (following links, like the old stat)
         struct stat st; int isdir;
         if (e->d_type == DT_DIR) isdir = 1;
-        else { if (fstatat(dfd, e->d_name, &st, 0)) continue; isdir = S_ISDIR(st.st_mode); }
+        else { if (fstatat(dfd, e->d_name, &st, 0)) continue; isdir = S_ISDIR(st.st_mode); if (h->ro) zf_size(dfd, e->d_name, &st); }   // a packed RomFS file (NXZR): the original's size
         if (!(h->mode & (isdir ? DIRMODE_DIR : DIRMODE_FILE))) continue;
         DirectoryEntry *o = &ents[n++]; memset(o, 0, sizeof *o);
         if (!guest_name(h->path, e->d_name, o->name, sizeof o->name)) { char c[1280]; snprintf(c, sizeof c, "%s/%s", h->path, e->d_name); *count = n - 1; return err_res("directory name", c); }
