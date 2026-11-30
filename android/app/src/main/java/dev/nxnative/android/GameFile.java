@@ -1,6 +1,7 @@
 package dev.nxnative.android;
 
 import java.util.List;
+import java.io.File;
 
 /**
  * A game whose file or folder is gone (deleted, moved, renamed; for a .nup used where it is, also its permission taken back): what the card and the readiness check
@@ -38,7 +39,12 @@ final class GameFile {
     }
 
     /** The card's and Play's sentence for a picked save folder that is gone */
-    static String saveGoneText(String name) { return "The save folder " + name + " is gone. Use the app's save, or pick the folder again."; }
+    static String saveGoneText(String name) { return "The save folder " + name + " is gone. Use the game's default save, or pick the folder again."; }
+
+    /** Dump folders keep their save inside them; archive files get a title-specific work folder beside them. */
+    static File defaultSave(File game, String titleId) {
+        return new File(GameDataFiles.home(game, titleId), "save");
+    }
 
     /**
      * Whether a picked save folder (Folders, folder_save_&lt;id&gt;) is gone: picked, not there, where the app may look (All files access, or app storage). A gone

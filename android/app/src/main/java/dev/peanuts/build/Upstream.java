@@ -265,7 +265,7 @@ final class Upstream {
         try {
             return (android.content.SharedPreferences) call(k("Prefs"), null, "open", new Class<?>[] {Context.class, String.class}, c, name);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            return c.getSharedPreferences(name, Context.MODE_MULTI_PROCESS);
+            return dev.nxnative.android.RuntimePreferences.open(c, name);
         }
     }
 }

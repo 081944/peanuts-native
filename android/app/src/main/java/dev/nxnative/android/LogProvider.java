@@ -13,8 +13,10 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.List;
 
-/** The run logs (<external files>/logs/*.log) and their digests (*.digest.txt, ExitWatch), read-only, for the Share log button: content://<application ID>.logs/<file name> */
+/** Game-local run logs and their digests, with legacy log lookup; read-only sharing never accepts an arbitrary path. */
 public final class LogProvider extends ContentProvider {
     static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".logs";
     /** The suffix of a run log's digest (<log name without .log>.digest.txt) */
@@ -26,23 +28,49 @@ public final class LogProvider extends ContentProvider {
         return d;
     }
 
+    static File dir(Context c, String titleId) {
+        File game = RuntimePreferences.gameFile(c, titleId);
+        if (game == null) return dir(c);
+        File d = GameDataFiles.logs(game, titleId);
+        d.mkdirs();
+        return d;
+    }
+
+    private static List<File> dirs(Context c) {
+        List<File> dirs = new ArrayList<>();
+        for (Game g : Game.load(c)) {
+            File d = GameDataFiles.logs(new File(g.gameDir), g.titleId);
+            if (!dirs.contains(d)) dirs.add(d);
+        }
+        dirs.add(dir(c));
+        return dirs;
+    }
+
+    static File find(Context c, String name) {
+        if (name == null || name.contains("/") || name.contains("\\") || !(name.endsWith(".log") || name.endsWith(DIGEST))) return null;
+        for (File d : dirs(c)) { File f = new File(d, name); if (f.isFile()) return f; }
+        return null;
+    }
+
     /** The newest run log, or null */
     static File newest(Context c) { return newest(c, null); }
 
     /** The newest run log of one game (<title ID>-<time>.log), or of any run when titleId is null; null when there is none */
     static File newest(Context c, String titleId) {
-        File[] f = dir(c).listFiles((d, n) -> n.endsWith(".log") && (titleId == null || n.startsWith(titleId + "-")));
-        if (f == null || f.length == 0) return null;
-        return Arrays.stream(f).max(Comparator.comparingLong(File::lastModified)).get();
+        List<File> logs = new ArrayList<>();
+        for (File dir : dirs(c)) {
+            File[] files = dir.listFiles((d, n) -> n.endsWith(".log") && (titleId == null || n.startsWith(titleId + "-")));
+            if (files != null) logs.addAll(Arrays.asList(files));
+        }
+        return logs.stream().max(Comparator.comparingLong(File::lastModified)).orElse(null);
     }
 
     static Uri uri(File log) { return Uri.parse("content://" + AUTHORITY + "/" + Uri.encode(log.getName())); }
 
     private File file(Uri uri) throws FileNotFoundException {
         String n = uri.getLastPathSegment();
-        if (n == null || n.contains("/") || !(n.endsWith(".log") || n.endsWith(DIGEST))) throw new FileNotFoundException(String.valueOf(uri));
-        File f = new File(dir(getContext()), n);
-        if (!f.isFile()) throw new FileNotFoundException(f.getPath());
+        File f = find(getContext(), n);
+        if (f == null) throw new FileNotFoundException(String.valueOf(uri));
         return f;
     }
 

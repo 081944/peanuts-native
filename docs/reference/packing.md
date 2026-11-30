@@ -2,6 +2,21 @@
 
 ## Build tools
 
+### Runtime settings lost when replacing an APK (Android)
+
+- **Symptom:** replacing or uninstalling a game APK loses its runtime configuration, logs and pipeline cache even though the dump and save remain on shared storage.
+- **Cause:** launcher preferences and runtime paths were app-owned instead of belonging to the game.
+- **Fix:** all APK variants use [game-local storage](../../android/README.md#game-data-layout-for-every-apk). Typed settings migrate once with retained sources, file locks and atomic updates. Existing settings win across APKs. Logs and host caches move beneath `.banana`; cleanup protects configuration and saves. Secrets, permissions and executable driver libraries remain app-private.
+- **Check:** independent JVM writers, typed migration, new-app reads, corruption preservation and cleanup boundaries pass. A canonical test APK ran RE6 on Turnip R8 with game-local settings/logs/cache, the existing game-local save, and roughly 60 fps. No uninstall or app-data clear was used. The older storage test's symlink case requires privileges unavailable on this Windows host.
+- **Found on:** Resident Evil 6 (game branch).
+
+### NXZR files exposed as compressed bytes
+
+- **Symptom:** a game exits before its first frame with `Shader compile failed. %s`; its SDK may then issue a `Break` after an unimplemented `ExitProcess` returns. On RE6 1.0.2, the exit caller is `main+0x1157dac` and the secondary break is `sdk+0x371744` (build IDs are in its profile). MGS4 1.4.4 instead throws `std::bad_alloc` from `sdk+0x5dc428`, called by `main+0x37abc4`, while reserving replacement-map buckets.
+- **Cause:** the RomFS tree contains NXZR block-compressed files, but `hle_fs.c` previously enabled decoding only with `DM_ROMFS_ZSTD=1`. The shader package therefore reached the game with `NXZR` rather than its original `MFX` header. This is independent of the translated Vulkan shader library and GPU driver.
+- **Fix:** NXZR decoding defaults on in every host built with `DM_NUP_ZSTD`. Valid NXZR files expose their raw size and decoded reads; ordinary files pass through unchanged. `DM_ROMFS_ZSTD=0` remains an explicit diagnostic opt-out. No game-specific patch or environment file is required.
+- **Found on:** Resident Evil 6 (game branch), v131072 (1.0.2); METAL GEAR SOLID 4 (game branch), v393216 (1.4.4), where the NXZR header becomes a 16 GiB allocation.
+
 ### Homebrew .NET is on PATH but apphosts cannot find the runtime
 
 - **Symptom:** the shader translator (a standalone .NET apphost) stops with exit code 131 and `.NET location: Not found`, even though `dotnet` is on `PATH`.

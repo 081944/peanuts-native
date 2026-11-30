@@ -11,6 +11,12 @@ W=$D/040074A01BF12000-work
 
 ## 1. Build what goes to the phone
 
+### Portable game data
+
+Every APK stores runtime configuration, logs and caches beneath the game's `.banana/`; the default save is `save/` beside it. Archive inputs use `<title ID>-work/` beside the archive. Test and play APKs opening the same dump share these runtime settings; diagnostic app `env.txt`/`ctl.txt`, library registration and Android permissions remain app-owned. Use a writable shared-storage dump for uninstall persistence, not an app-managed copy or SAF stand-in.
+
+Run `python -m unittest dm.tools.tests.test_android_game_data`: it checks typed legacy migration, retained sources, independent-process updates, a new APK reading existing settings, multiple program scopes, corruption preservation, and cache cleanup leaving configuration/save data intact. On a phone, use the canonical test app and the selected Turnip: verify its log path, `DM_TEMP`, `HOME`, save path and driver; stop afterwards. Never clear app data or uninstall to test persistence against a player's save. Existing private configuration and runtime data are migration sources and must remain untouched.
+
 ```sh
 $D/.venv-nxnative/bin/python scripts/pack_android.py $D/DonkeyKongBananza   # → $W/android-pack (about 60 MB); not needed when the phone prepares it (below)
 android/ondevice/build.sh $W/packer                                             # once: the app's packer (stage)
@@ -115,20 +121,11 @@ A crash prints `[dm] CRASH sig=… pc=… lr=…` with module offsets (`main+0x�
 
 ## Saves
 
-A game's save is in the app's own storage (`AppStorage`, as Eden keeps its user folder): `/sdcard/Android/data/<app>/files/saves/<title ID>/`, its device save `saves/<title ID>_device/` beside it. Each app (test `dev.nxnative.android`, play `dev.nxnative.android.play`, release `dev.bananative.android`) has its own. A save folder picked in the game's ⋯ › Folders is used as it is instead. Android deletes the app's storage with the app; the manifest's `hasFragileUserData` makes uninstalling ask whether to keep it. **Back up saves** writes to shared storage (`/sdcard/Switch2/save-backups/<title ID>/`, below), which an uninstall never touches.
+A directory game's default save is `<game folder>/save/`, with its device save beside it as `save_device/`. A `.nup` file uses `<parent>/<title ID>-work/save/`, so archives beside one another do not share saves. For example, Resident Evil 6 uses `ResidentEvil6/save/`. The launcher creates a missing default folder on first start; a folder explicitly picked elsewhere remains the user's choice. APK updates and uninstallations leave saves beside the game intact.
 
-Up to 0.1.0 the default was on shared storage, beside the game (the folder holding the game folder or the `.nup`, `/sdcard/Switch2`):
+When the new default is empty, an older save in app storage (`Android/data/<app>/files/saves/<title ID>/`), else the earlier shared `saves(-test)/<title ID>/`, is copied once with its device save through `SaveMigrate`: both saves are locked and every file is verified before the destination is installed. Existing saves are never overwritten or deleted. A failed copy stops the start with its reason. An unusable save folder also stops the start instead of silently switching locations. Legacy private saves and seed saves can still populate an empty default.
 
-| App | Old default save folder |
-|---|---|
-| play and release | `/sdcard/Switch2/saves/<title ID>/` |
-| test | `/sdcard/Switch2/saves-test/<title ID>/` |
-
-**The one-time copy** (`SaveMigrate`, `GameActivity.defaultSave`): at a game's start, when no save folder is picked, the app's save has no file and the old default has a save, the old save (and its `_device`) is copied into the app's save under both saves' locks: into a staging folder `saves/.<title ID>.migrate/` first, checked file by file (path, size, SHA-256) against the old save, the old save scanned again, then renamed into place (the device save first, the main save last: the main save appearing is the commit). The app records it per title (`save_migrated@<title ID>`), shows a toast, and the log says `[nxlaunch] save: <app save> (existing); copied once from <old folder> (n files, size, checked); that folder is kept as it was`. The old folder is never written, moved or deleted (only its `<folder>.lock` beside it is taken, as before). A copy is never made over an app save that has a file. When the copy fails (or the old save has an unfinished commit), nothing half is played: that start uses the old folder, as 0.1.0 did, with a toast and `save: … not copied into the app's storage (<why>)`; the next start tries again. Until the copy is made, ⋯ › Folders, **Back up** and **Restore** show and use the old folder; afterwards Folders says where the save is and where it came from.
-
-After that, an empty app save is filled from the private save of the first versions (`files/save/<title ID>`, kept), else from the seed `/sdcard/Switch2/save-seed/<title ID>/`, a save that reaches the first level. The log's `[nxlaunch] save: <path> (migrated|seeded|existing|new)` says which. If the folder cannot be created, the private folder is used and the log says so.
-
-Each game has its own save folder, `DM_TEMP` (`files/temp/<title ID>`: pipeline cache, prewarm list), DLC links (`aoc/<title ID>` in internal app storage, `/data/user/0/<app>/files`: shared storage refuses links; the log's `[nxlaunch] DLC:` line names them) and logs (`files/logs/<title ID>-<time>.log`, 10 kept per game); `env.txt` applies to every game, `files/env-<title ID>.txt` (written and `chmod 666`ed like `env.txt`) to one.
+Each game retains its own temp directory, DLC links and logs in app storage. `env.txt` applies to every game; `env-<title ID>.txt` applies to one.
 
 **Test agents** start from the seed: give the run its own save folder (a copy of the seed: `--es save <folder>` on the launcher's intent, or `DM_SAVE=` in `env-<title ID>.txt`, below) rather than deleting anything; never delete or overwrite the user's save folders (`Switch2/saves*`, `save-backups`, the apps' `files/saves`). To test the one-time copy, copy the seed into `saves-test/<title ID>` beside a game folder or `.nup` of your own (a new folder, say `Switch2/apptest/`; a `.nup` copies on the phone in seconds) and add that game with `--es game`. Update the seed with `adb push <save folder> /sdcard/Switch2/save-seed/` (the folder is named by the title ID). Saves are private data: never commit them.
 

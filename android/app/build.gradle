@@ -327,7 +327,7 @@ def lockOf = { String key -> def f = new File(repo, 'dm/gfx/tools/dmsh_chain.loc
 android {
     namespace 'dev.nxnative.android'
     compileSdk 36
-    ndkVersion '28.2.13676358'
+    ndkVersion providers.gradleProperty('nxNdkVersion').getOrElse('28.2.13676358')
 
     defaultConfig {
         applicationId nxLive ? 'dev.bananative.android' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // PEANUTS: nxAppId
@@ -676,3 +676,4 @@ if (nxGenericHost) {
 
 // PEANUTS per-game APK: -PnxAutoGame=<title ID> adds android/games/<title ID>/assets and res/ (peanuts-auto.json, companion, icon)
 apply from: file('peanuts-games.gradle')
+apply from: file('bundled-driver.gradle')

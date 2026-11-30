@@ -59,24 +59,57 @@ static class P {
 
     static int Extract(string[] a) {
         bool manifest = Array.IndexOf(a, "--manifest") >= 0; a = Array.FindAll(a, s => s != "--manifest");
+        bool list = Array.IndexOf(a, "--list") >= 0; a = Array.FindAll(a, s => s != "--list");
         g_allow = Array.IndexOf(a, "--allow-damaged") >= 0; a = Array.FindAll(a, s => s != "--allow-damaged");
         g_exefsOnly = Array.IndexOf(a, "--exefs-only") >= 0; a = Array.FindAll(a, s => s != "--exefs-only");
+        g_romfsOnly = Array.IndexOf(a, "--romfs-only") >= 0; a = Array.FindAll(a, s => s != "--romfs-only");
+        g_include = null;
+        for (int i = 0; i + 1 < a.Length; i++) if (a[i] == "--include") g_include = a[i + 1];   // copy only RomFS paths containing this text
+        if (g_include != null) { var keep = new List<string>(); for (int i = 0; i < a.Length; i++) { if (a[i] == "--include") { i++; continue; } keep.Add(a[i]); } a = keep.ToArray(); }
         string verArg = null;   // --version N (--merged): extract exactly the update whose content meta says version N; 0 = the base game alone. Without it, the newest patch
+        string titleArg = null; // --title <hex>: a program index of a multi-program title (Cloud Edition's games, a collection's entries)
+        string patchTitleArg = null; // --patch-title <hex>: layer this update program (a different program index) over the base program
         var kept = new List<string>(a.Length);
         for (int i = 0; i < a.Length; i++) {
             if (a[i] == "--version") { if (i + 1 >= a.Length) { Console.Error.WriteLine("[RED] --version needs a number"); return 2; } verArg = a[i + 1]; i++; continue; }
+            if (a[i] == "--title") { if (i + 1 >= a.Length) { Console.Error.WriteLine("[RED] --title needs a hex title ID"); return 2; } titleArg = a[i + 1]; i++; continue; }
+            if (a[i] == "--patch-title") { if (i + 1 >= a.Length) { Console.Error.WriteLine("[RED] --patch-title needs a hex title ID"); return 2; } patchTitleArg = a[i + 1]; i++; continue; }
             kept.Add(a[i]);
         }
         a = kept.ToArray();
-        if (a.Length < 4) { Console.Error.WriteLine("usage: nx_extract <prod.keys> <base.nsp> <update.nsp|-> <out dir> [base RomFS dir] [--manifest] [--allow-damaged]\n       nx_extract <prod.keys> --merged <dump> <out dir> [--version N] [base RomFS dir] [--manifest] [--allow-damaged]\n       nx_extract <prod.keys> --aoc <dlc.nsp> <out dir>\n       nx_extract <prod.keys> --aoc <dump> <out dir> <DLC title id hex>\n       nx_extract <prod.keys> --sysdata <firmware dir> <title id> <out dir>"); return 2; }
+        if (a.Length < 4 && !list) { Console.Error.WriteLine("usage: nx_extract <prod.keys> <base.nsp> <update.nsp|-> <out dir> [base RomFS dir] [--manifest] [--allow-damaged]\n       nx_extract <prod.keys> <container> --list\n       nx_extract <prod.keys> --merged <dump> <out dir> [--version N] [base RomFS dir] [--manifest] [--allow-damaged]\n       nx_extract <prod.keys> --aoc <dlc.nsp> <out dir>\n       nx_extract <prod.keys> --aoc <dump> <out dir> <DLC title id hex>\n       nx_extract <prod.keys> --sysdata <firmware dir> <title id> <out dir>"); return 2; }
         KeySet ks = ExternalKeyReader.ReadKeyFile(a[0]);
+        if (list) {
+            if (a.Length < 2) { Console.Error.WriteLine("usage: nx_extract <prod.keys> <container> --list"); return 2; }
+            foreach (NcaEntry e in OpenNsp(ks, a[1])) {
+                string sec = "";
+                for (int i = 0; i < 4; i++) if (e.Nca.Header.IsSectionEnabled(i)) sec += $"{(i == 0 ? "code" : i == 1 ? "data" : $"s{i}")}{(e.Nca.Header.GetFsHeader(i).IsPatchSection() ? ":patch" : ":full")} ";
+                string name = "";
+                if (e.Nca.Header.ContentType == NcaContentType.Control) { try { name = TitleName(Nacp(e.Nca)); } catch { } }
+                Console.WriteLine($"{e.Nca.Header.ContentType}\t{e.Nca.Header.TitleId:x16}\t{e.Size}\t{sec}\t{name}\t{e.Name}");
+            }
+            return 0;
+        }
         if (a[1] == "--aoc") return Aoc(ks, a[2], a[3], a.Length > 4 ? a[4] : null);
         if (a[1] == "--sysdata") { if (a.Length < 5) { Console.Error.WriteLine("usage: nx_extract <prod.keys> --sysdata <firmware dir> <title id> <out dir>"); return 2; } return SysData(ks, a[2], Convert.ToUInt64(a[3], 16), a[4]); }
         if (a[1] == "--merged") return Merged(ks, a[2], a[3], a.Length > 4 ? a[4] : null, manifest, verArg);
         var basePkg = OpenNsp(ks, a[1]); var updPkg = a[2] == "-" ? null : OpenNsp(ks, a[2]);
-        Nca baseProg = Pick(basePkg, NcaContentType.Program) ?? throw new Exception("no Program NCA in the base NSP");
-        Nca updProg = updPkg == null ? null : Pick(updPkg, NcaContentType.Program, baseProg.Header.TitleId) ?? throw new Exception("no Program NCA of the base game's program in the update NSP");
-        Nca ctrl = Pick(updPkg ?? basePkg, NcaContentType.Control, baseProg.Header.TitleId);
+        ulong? wanted = titleArg == null ? (ulong?)null : Convert.ToUInt64(titleArg, 16);
+        Nca baseProg, updProg = null;
+        if (wanted == null) {
+            baseProg = Pick(basePkg, NcaContentType.Program) ?? throw new Exception("no Program NCA in the base NSP");
+            updProg = updPkg == null ? null : Pick(updPkg, NcaContentType.Program, baseProg.Header.TitleId) ?? throw new Exception("no Program NCA of the base game's program in the update NSP");
+        } else {
+            baseProg = Pick(basePkg, NcaContentType.Program, wanted);
+            if (baseProg == null) { baseProg = Pick(updPkg, NcaContentType.Program, wanted) ?? throw new Exception($"no Program NCA {wanted:x16} in either NSP"); updPkg = null; }
+            else if (updPkg != null) updProg = Pick(updPkg, NcaContentType.Program, wanted);
+        }
+        if (patchTitleArg != null) {
+            ulong patchWanted = Convert.ToUInt64(patchTitleArg, 16);
+            if (updPkg == null) throw new Exception("--patch-title needs an update NSP");
+            updProg = Pick(updPkg, NcaContentType.Program, patchWanted) ?? throw new Exception($"no Program NCA {patchWanted:x16} in the update NSP");
+        }
+        Nca ctrl = Pick(updPkg ?? basePkg, NcaContentType.Control, updProg?.Header.TitleId ?? baseProg.Header.TitleId);
         return ExtractTitles(baseProg, updProg, ctrl, a[3], a.Length > 4 ? a[4] : null, manifest);
     }
 
@@ -93,13 +126,15 @@ static class P {
             else Console.WriteLine("no icon in the control data");
         }
         // Code section: the update's ExeFS is complete; opening it layered over the base gives the same result
-        IFileSystem exefs = updProg != null ? baseProg.OpenFileSystemWithPatch(updProg, NcaSectionType.Code, IntegrityCheckLevel.ErrorOnInvalid) : baseProg.OpenFileSystem(NcaSectionType.Code, IntegrityCheckLevel.ErrorOnInvalid);
-        Copy(exefs, Path.Combine(outDir, "ExeFS"), null);
-        string[] mods = Directory.GetFiles(Path.Combine(outDir, "ExeFS")); Array.Sort(mods, StringComparer.Ordinal);
-        foreach (string p in mods) {   // build ID of every NSO module (main, sdk, subsdk*, rtld...)
-            if (new FileInfo(p).Length < 0x50) continue;
-            byte[] h = new byte[0x50]; using (var f = File.OpenRead(p)) f.ReadExactly(h);
-            if (h[0] == 'N' && h[1] == 'S' && h[2] == 'O' && h[3] == '0') Console.WriteLine($"{Path.GetFileName(p)} build id {Convert.ToHexString(h, 0x40, 16).ToLowerInvariant()}");
+        if (!g_romfsOnly) {
+            IFileSystem exefs = updProg != null ? baseProg.OpenFileSystemWithPatch(updProg, NcaSectionType.Code, IntegrityCheckLevel.ErrorOnInvalid) : baseProg.OpenFileSystem(NcaSectionType.Code, IntegrityCheckLevel.ErrorOnInvalid);
+            Copy(exefs, Path.Combine(outDir, "ExeFS"), null);
+            string[] mods = Directory.GetFiles(Path.Combine(outDir, "ExeFS")); Array.Sort(mods, StringComparer.Ordinal);
+            foreach (string p in mods) {   // build ID of every NSO module (main, sdk, subsdk*, rtld...)
+                if (new FileInfo(p).Length < 0x50) continue;
+                byte[] h = new byte[0x50]; using (var f = File.OpenRead(p)) f.ReadExactly(h);
+                if (h[0] == 'N' && h[1] == 'S' && h[2] == 'O' && h[3] == '0') Console.WriteLine($"{Path.GetFileName(p)} build id {Convert.ToHexString(h, 0x40, 16).ToLowerInvariant()}");
+            }
         }
         if (g_exefsOnly) return Damaged();   // --exefs-only: a patch-only NSP's RomFS is BKTR and needs the base; the code section is complete on its own
         // A program can embed all assets in its code modules (ANIMAL WELL 1.0.10).
@@ -119,7 +154,7 @@ static class P {
     }
 
     // Files whose data failed the hash check: listed at the end; exit code 3 unless --allow-damaged
-    static readonly List<string> g_damaged = new List<string>(); static bool g_allow; static bool g_exefsOnly; static Func<IFileSystem> g_lenient; static IFileSystem g_lenientFs;
+    static readonly List<string> g_damaged = new List<string>(); static bool g_allow; static bool g_exefsOnly; static bool g_romfsOnly; static string g_include; static Func<IFileSystem> g_lenient; static IFileSystem g_lenientFs;
     static bool HashError(HorizonResultException e) => e.ResultValue.Module == 2 && e.ResultValue.Description >= 4600 && e.ResultValue.Description < 4700;   // fs: integrity verification failures (2002-46xx)
     static int Damaged() {
         if (g_damaged.Count == 0) return 0;
@@ -196,18 +231,18 @@ static class P {
                 if (t[0x281] != 0) { Console.Error.WriteLine($"[RED] {e.Name} is not a common ticket; supply the title key separately"); continue; }
                 ks.ExternalKeySet.Add(new RightsId(t.AsSpan(0x2a0, 0x10)), new AccessKey(t.AsSpan(0x180, 0x10))).ThrowIfFailure();
             } else if (e.Name.EndsWith(".nca", StringComparison.OrdinalIgnoreCase)) {
-                Nca nca;
+                Nca nca; st.GetSize(out long entrySize).ThrowIfFailure();
                 try { nca = new Nca(ks, st); }
                 catch (InvalidDataException x) { throw new NcaOpenException(path, e.Name, x); }
-                ncas.Add(new NcaEntry(e.Name, nca));
+                ncas.Add(new NcaEntry(e.Name, nca, entrySize));
             }
         }
         return ncas;
     }
     // An NCA of a container, kept with its entry name: the content metas name NCAs by content ID, which is the entry's file name
     sealed class NcaEntry {
-        public string Name; public Nca Nca;
-        public NcaEntry(string name, Nca nca) { Name = name; Nca = nca; }
+        public string Name; public Nca Nca; public long Size;
+        public NcaEntry(string name, Nca nca, long size) { Name = name; Nca = nca; Size = size; }
     }
     // A multi-program application has a Program and a Control NCA per program index (ROMANCE OF THE THREE KINGDOMS 8 REMAKE: its update 1.1.3 adds a whole second program,
     // title ID …0001, beside the game's patch, …0000): with no title ID the lowest one (program index 0, the game), else the NCA of that title ID
@@ -332,6 +367,7 @@ static class P {
         foreach (DirectoryEntryEx e in fs.EnumerateEntries("*", SearchOptions.RecurseSubdirectories)) {
             string rel = e.FullPath.TrimStart('/'), op = Path.Combine(dst, rel);
             if (e.Type == DirectoryEntryType.Directory) { Directory.CreateDirectory(op); continue; }
+            if (g_include != null && !rel.Contains(g_include, StringComparison.Ordinal)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(op)); n++; bytes += e.Size;
             using var f = new UniqueRef<IFile>();
             fs.OpenFile(ref f.Ref, e.FullPath.ToU8Span(), OpenMode.Read).ThrowIfFailure();

@@ -19,9 +19,18 @@ This profile was written from the verified nx2android bring-up of the same title
 
 Neither is a game-specific branch: both are the existing readers accepting one more layout.
 
+## Found on this game
+
+- **Changed, 2026-11-30:** Auto touch controls now check attached controllers before the first frame, independently of player assignment; see [Touch controls remain visible until the first controller button](../../../docs/reference/services.md#android-touch-controls-remain-visible-until-the-first-controller-button). The dedicated launcher icon uses identical, full-size rounded-square artwork for both icon slots, without an adaptive circle mask or inset. A launcher's own icon normalization can still override its display.
+
+- **Resolved, 2026-11-30:** the shared launcher now keeps runtime configuration, logs and caches under this dump's `.banana/`, with the existing save in `save/`. A canonical test APK verified the paths and Turnip R8, ran about 4,500 frames around 60 fps, and was stopped after the check. See [Runtime settings lost when replacing an APK](../../../docs/reference/packing.md#runtime-settings-lost-when-replacing-an-apk-android). After the owner removed the older APK, the dedicated APK was rebuilt in the primary checkout and installed successfully as `dev.nxnative.android.re6`, labelled `Resident Evil 6`. The build and Android lint passed; the APK contains the shared host, only the RE6 runtime profile, and the hash-verified bundled Turnip R8. Game-folder access was granted and the existing save hash remained unchanged. The installed dedicated app was not launched during this packaging check.
+
+- **Resolved, 2026-11-30:** immediate exit while loading `system\\app_shader\\AppShaderPackage`, followed by the SDK's `Break` at `sdk+0x371744`. The file was NXZR-compressed but the host returned the stored bytes with decompression disabled by default. See [NXZR files exposed as compressed bytes](../../../docs/reference/packing.md#nxzr-files-exposed-as-compressed-bytes). Updated test APKs reached the frame loop on Thor with Turnip R8, the 80,274-shader library and NXZR decoding enabled by default. A session using the game's own `save` directory ran over 11,000 frames around 60 fps without an unexpected error group. Existing save data was preserved.
+- **Resolved default, 2026-11-30:** adaptive GPU control existed but was disabled by default. See [Fixed GPU floor by default](../../../docs/reference/frame-rate.md#fixed-gpu-floor-by-default-android). A fresh APK session with no adaptive environment override logged the auto controller, a released floor and 220 MHz at 59.9 fps in a light scene. Earlier live comparisons also observed 348 and 550 MHz. These are scene-dependent clock observations; charging and changing scenes prevent a quantified power-saving claim.
+
 ## Open
 
-- Only the title screen was measured; gameplay scenes, saves and the movie path were not checked.
+- Gameplay was exercised briefly with existing saves; full campaign progression, save round trips and the movie path remain unverified.
 - No `vk_prewarm.bin` or `pso_manifest.tsv`: a first run compiles pipelines on the frame path (3 long frames in the first session).
 - No `patches.py`.
 - `sound_dlc` (DLC) was not mounted or played.

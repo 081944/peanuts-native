@@ -527,7 +527,8 @@ public final class MainActivity extends Activity {
         if (pack == null) { error("No pack found for " + id + " next to " + game + "."); return; }
         if (!addWithPack(dir, id, pack)) return;
         String save = i.getStringExtra("save");
-        if (save != null) Prefs.folder(this, "save_" + id, new File(save).getPath());
+        if (save != null) Prefs.folder(this, "save_" + id,
+                SaveStore.same(new File(save), GameFile.defaultSave(dir, id)) ? null : new File(save).getPath());
         if (i.getBooleanExtra("run", false)) for (Game g : games) if (GameList.samePath(g.gameDir, dir.getPath())) { launch(g); break; }
     }
 

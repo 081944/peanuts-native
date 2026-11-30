@@ -343,6 +343,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `motion_shape` (`motion_fusion.h`) applies a dead zone (default 0.5 degrees / s for the phone's gyro, `DM_MOTION_DEADZONE`) and a sensitivity factor for the phone's gyro (`DM_MOTION_SENS`; Game settings › Controls › **Motion sensitivity** and the in-game panel's slider, which applies at once through `Native.motionSens` / `dm_motion_sens`: 10 to 150 %, default 50 %, the phone's gyro only: a controller's gyro keeps its real turn) to every source's rate before the orientation is integrated. The tilt correction's weight falls linearly from 1 at 1 G to 0 at 0.9 and 1.1 G.
 - **Found on:** [Splatoon Raiders](../../dm/games/0400380020056000/README.md). Phone check open.
 
+### Android: touch controls remain visible until the first controller button
+
+- **Symptom:** Auto touch controls and their menu handles are initially visible despite an attached controller, then disappear after its first input.
+- **Cause:** touch visibility followed the host's player-registration set, which is populated after game startup; a built-in controller can also remain unassigned until its first input.
+- **Fix:** `GameActivity.refreshTouchGamepads` enumerates physical gamepad/joystick devices when the controls are created, on resume and on device changes. The existing `PadOrder` facts distinguish external or vendor-identified full controllers from phone input devices. Visibility no longer waits for player assignment; explicit On/Off settings and player ordering retain their behavior.
+- **Check:** controller-order JVM regressions and Android compilation/lint; the initial appearance on the installed dedicated APK still needs a player check without pressing a controller button.
+- **Found on:** Resident Evil 6 (game branch), Android handheld startup.
+
 ### Android: a phone's own input device took player 1
 
 - **Symptom:** on Xiaomi and POCO phones a connected controller (a GameSir X3 Pro) does nothing in a game that reads only player 1; the log has `input: device 3 (uinput-xiaomi) is player 1` and the controller as player 2, and `hid controller applet: 1 to 1 players wanted, 2 connected`. The on-screen controls hide even with no controller connected.
