@@ -5,6 +5,5 @@
   "game": "/sdcard/Games/ResidentEvil6",
   "pack": "/sdcard/Games/ResidentEvil6/android-pack",
   "save": "/sdcard/Games/ResidentEvil6/save",
-  "auto_start": true,
   "pack_engine": "fake"
 }
