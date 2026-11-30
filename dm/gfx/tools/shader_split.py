@@ -1542,16 +1542,28 @@ def pg_sized_shader(d, label):
 
 MTARC, MTSPK = b'ARC\0', b'SPK\0'
 def mtarc_members(d, label):
-    """Capcom's MT Framework archive (The Great Ace Attorney Chronicles: 447 '.arc' files under nativeNXx64): 'ARC\\0', u16 version 7, u16 entry count, then one 0x90-byte entry per file
-    {char path[128] ('\\\\'-separated, no extension), u32 type hash, u32 stored length, u32 length in the low 29 bits (flags above), u32 offset}; the data is a zlib stream, or stored when the
-    stored length equals the length. → (path, data) of each entry"""
+    """Capcom's MT Framework archive (The Great Ace Attorney Chronicles: 447 '.arc' files under nativeNXx64): 'ARC\\0', u16 version 7, u16 entry count, then one entry per file
+    {char path[<path length>] ('\\\\'-separated, no extension), u32 type hash, u32 stored length, u32 length in the low 29 bits (flags above), u32 offset}; the data is a zlib stream, or stored
+    when the stored length equals the length. The entry is 0x90 bytes with a 128-byte path there, and 0x50 bytes with a 64-byte path in Resident Evil 6 (MT Framework 2.x; its entry fields sit
+    at +0x44 instead of +0x84, and the data starts at 0x8000): the first entry's data offset and every entry's bounds tell the two apart. → (path, data) of each entry"""
     import zlib
     ver, n = struct.unpack_from('<HH', d, 4)
     if ver != 7: red(f'{label}: ARC version {ver}: only version 7 is known')
+    def valid(step, plen):   # every entry's fields inside the file, its path printable, its data after the table
+        if 8 + step * n > len(d): return False
+        for i in range(n):
+            o = 8 + step * i
+            if o + plen + 12 > len(d): return False
+            path = d[o:o + plen].split(b'\0')[0]
+            if not path or any(c < 0x20 or c > 0x7e for c in path): return False
+            csz, usz, off = struct.unpack_from('<3I', d, o + plen + 4); usz &= 0x1fffffff
+            if off < 8 + step * n or off + csz > len(d): return False
+        return True
+    step, plen = next(((s, p) for s, p in ((0x90, 0x80), (0x50, 0x40)) if valid(s, p)), (0x90, 0x80))
     for i in range(n):
-        o = 8 + 0x90 * i
-        path = d[o:o + 0x80].split(b'\0')[0].decode('latin-1')
-        csz, usz, off = struct.unpack_from('<3I', d, o + 0x84); usz &= 0x1fffffff
+        o = 8 + step * i
+        path = d[o:o + plen].split(b'\0')[0].decode('latin-1')
+        csz, usz, off = struct.unpack_from('<3I', d, o + plen + 4); usz &= 0x1fffffff
         data = d[off:off + csz] if csz == usz else zlib.decompress(d[off:off + csz])
         if len(data) != usz: red(f'{label}#{path}: {len(data):#x} bytes, the entry says {usz:#x}')
         yield path.replace('\\', '/'), data
