@@ -22,8 +22,8 @@
     <application
         android:name=".NxApp"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="${nxIcon}"
+        android:roundIcon="${nxIconRound}"
         android:theme="@android:style/Theme.DeviceDefault"
         android:extractNativeLibs="false"
         android:allowNativeHeapPointerTagging="false"

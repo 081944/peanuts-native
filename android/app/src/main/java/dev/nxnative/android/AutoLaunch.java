@@ -1,0 +1,87 @@
+package dev.nxnative.android;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.AssetManager;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * PEANUTS per-game APK: fills the launcher Intent from assets/peanuts-auto.json so opening the app
+ * starts its one game (MainActivity.fromIntent's "game", "pack", "save" and "run" extras). A normal
+ * launch that already names a game, and a re-created activity, are left alone.
+ */
+final class AutoLaunch {
+    private static final String CONFIG = "peanuts-auto.json";
+    private static boolean skipDriverPrompt;
+
+    private AutoLaunch() {}
+
+    /** A per-game APK: the system driver's Turnip recommendation is skipped (the setting stays in Game settings). */
+    static boolean skipDriverPrompt() { return skipDriverPrompt; }
+
+    /** @return true when this launch was filled from the per-game config */
+    static boolean fill(Context c, Intent i) {
+        if (i.hasExtra("game")) return false;
+        String json;
+        try (InputStream in = c.getAssets().open(CONFIG)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            json = out.toString(StandardCharsets.UTF_8.name());
+        } catch (IOException e) {
+            return false;
+        }
+        try {
+            JSONObject o = new JSONObject(json);
+            String game = o.optString("game", "");
+            if (game.isEmpty()) return false;
+            String pack = o.optString("pack", "");
+            String save = o.optString("save", "");
+            i.putExtra("game", game);
+            if (!pack.isEmpty()) i.putExtra("pack", pack);
+            if (!save.isEmpty()) i.putExtra("save", save);
+            i.putExtra("run", o.optBoolean("run", true));
+            skipDriverPrompt = o.optBoolean("skip_driver_prompt", true);
+            String companion = o.optString("companion", "");
+            if (!companion.isEmpty() && !pack.isEmpty()) installCompanion(c, pack, companion);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Copies assets/<companion> to <pack>/../peanuts/<name>, the root the companion runtime scans. */
+    private static void installCompanion(Context c, String pack, String companion) {
+        File parent = new File(pack).getParentFile();
+        if (parent == null) return;
+        File dst = new File(new File(parent, "peanuts"), new File(companion).getName());
+        if (new File(dst, "dualscreen/manifest.json").isFile()) return;
+        copy(c.getAssets(), companion, dst);
+    }
+
+    private static void copy(AssetManager am, String src, File dst) {
+        try {
+            String[] names = am.list(src);
+            if (names != null && names.length > 0) {
+                if (!dst.isDirectory() && !dst.mkdirs()) return;
+                for (String name : names) copy(am, src + "/" + name, new File(dst, name));
+                return;
+            }
+            File parent = dst.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+            try (InputStream in = am.open(src); java.io.OutputStream out = new java.io.FileOutputStream(dst)) {
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            }
+        } catch (IOException | SecurityException e) {
+            // First run before shared-storage access is granted: the next launch tries again.
+        }
+    }
+}

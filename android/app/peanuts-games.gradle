@@ -1,0 +1,24 @@
+// PEANUTS per-game APK: -PnxAutoGame=<title ID> adds that game's assets and resources from android/games/<title ID>.
+// Kept out of build.gradle's own logic so a later merge of peanuts-native only touches the apply line at its end.
+def nxAutoGame = providers.gradleProperty('nxAutoGame').getOrElse('')
+if (nxAutoGame) {
+    if (!(nxAutoGame ==~ /[0-9A-F]{16}/))
+        throw new GradleException("nxAutoGame must be a title ID (16 upper-case hex digits), not $nxAutoGame")
+    def gameDir = file("../games/$nxAutoGame")
+    if (!gameDir.isDirectory())
+        throw new GradleException("nxAutoGame: $gameDir is missing (make android/games/$nxAutoGame)")
+    def assets = new File(gameDir, 'assets')
+    if (assets.isDirectory())
+        android.sourceSets.main.assets.srcDir(assets)
+    def res = new File(gameDir, 'res')
+    if (res.isDirectory())
+        android.sourceSets.main.res.srcDirs += res
+    def config = new File(gameDir, 'config.json')
+    if (config.isFile()) {
+        def icon = new groovy.json.JsonSlurper().parse(config).icon
+        if (icon) {
+            android.defaultConfig.manifestPlaceholders.nxIcon = "@mipmap/$icon"
+            android.defaultConfig.manifestPlaceholders.nxIconRound = "@mipmap/${icon}_round"
+        }
+    }
+}
