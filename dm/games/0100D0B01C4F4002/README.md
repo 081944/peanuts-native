@@ -22,9 +22,11 @@ On 2026-11-30, the canonical test app reached the Chinese autosave notice and th
 
 Two relevant diagnostics remain: the host lacks `nvnQueueBuilderGetMemorySize`, and buffer-to-texture copies of packed depth-stencil format `0x35` are not implemented. Neither prevented this title-screen run; their consequences during gameplay are unverified. No reference-port stubs were added to suppress these lines.
 
-## Experimental 60 fps test
+## 60 fps test
 
 The 30 fps title-screen run requested NVN present interval 2 on a 60 Hz display. The profile now selects `present_interval display`, using the existing host path that presents once per display tick, and `fps_limit_present 1`, exposing the launcher's presentation-only frame limit with a default of 60 fps. Choosing Game owned restores the game's original interval. This is an intentional experimental timing change requested for testing, not a new engine timing patch. No fixed-address write, shader change or frame generation is involved. Gameplay speed, animation and movie/audio synchronization at 60 fps remain unverified.
+
+The reference Android port uses the same `DM_PRESENT_INTERVAL=display` path with `DM_FPS_TARGET=60`. On 2026-12-01, the canonical test APK on an Adreno 740 with bundled Turnip R8 reached the autosave notice and rendered opening animation. The log reports interval 1 throughout, 59.9-60.1 game frames per second in steady samples, and 16.67 ms median frame times. Five-second windows around loading and scene transitions dipped to 50-58 fps. Frame generation was disabled. The agent force-stopped the test after recording the result; this was not a crash. All ten save files retained their hashes across the measured run. Interactive gameplay and audio/movie synchronization still need verification.
 
 ## Found on this game
 
