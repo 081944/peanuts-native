@@ -3329,8 +3329,27 @@ NEST = 16   # archives in archives scan_blob opens (SARC, PlatinumGames' DAT): r
             # each counted by what it takes up in its archive, and left[1], what its Yaz0 members expand to. Counting a Yaz0 member by what it expands to in the first budget paid twice
             # for the same bytes, once for the member and once for its members (GitHub issue #640: Mario Kart 8 Deluxe's UI/<lang>/race.sarc, 204 KB, holds one layout archive
             # that expands 9 times, which then added up to 18 times the file)
+def vpak_shaders(d, label):
+    """Konami VPAK (Metal Gear Solid 4: Guns of the Patriots, Master Collection): each entry is one NVN program, its code area immediately before its control section.
+    The container's own entry table is not needed: control +0x20 is the control length and +0x704 the code length, and the code area starts that many bytes before the control.
+    Every control magic in both shipped packs pairs this way (27,028 + 74,482 programs); a match that does not is a false positive and is left out."""
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), d):
+        c = m.start()
+        if c + 0x708 > len(d): continue
+        nctl, n = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+        if n < 0x20 or n > c or nctl < 0x20 or c + nctl > len(d): continue
+        code = d[c - n:c]
+        if code[:4] != GFX_MAGIC: continue
+        ctl = d[c:c + nctl]
+        st = sph_stage(code)
+        if not st or check(label, st, ctl, code): continue
+        out.append((f'{label}#VPAK@{c:#x}', st, ctl, code))
+    return out
+
 def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
+    if d[:4] == b'VPAK': out.extend(vpak_shaders(d, label)); return   # Konami VPAK (MGS4 Master Collection)
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
     if d[:8] == SUMO_MUX:
@@ -3909,6 +3928,8 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         try: pairs = unity_shaders(d, '/' + rel, found, trees if not TREES else dict(TREES))
         except unityfs.NoTree: return rel, {}, set(), 'defer'
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
+    elif d[:4] == b'VPAK':
+        scan_blob(d, '/' + rel, found)
     elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] != PACX4 and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d: return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo)
     else:
         scan_blob(d, '/' + rel, found)
