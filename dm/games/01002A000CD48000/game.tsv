@@ -1,0 +1,39 @@
+# Resident Evil 6 (US, base game v0 + update v131072 / 1.0.2), NintendoSDK 6.5.0, NVN through Capcom's MT Framework 2.x.
+# Written from the verified nx2android bring-up of the same title (d:/Temp/HH/RE6NX2A/RE6_PORT_NOTES.md) and a survey of the extracted game files.
+
+# ---- Identity ----
+title_id	01002A000CD48000
+program_id	01002A000CD48000
+
+# ---- App ----
+name	Resident Evil 6
+ipa	ResidentEvil6.ipa
+app_category	public.app-category.action-games
+pad_layout	full
+
+# ---- Versions ----
+build	v131072	1.0.2	main=061d2a06cd700785e987c42ce2d72231	subsdk0=b9c00c0216af9b5b7f958ddbd25271c8	sdk=b2872a7bcc589969fb7afb8e372414e4
+package	v131072
+shader_versions	v131072
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	nativeNXx64/movie/e5120.mp4
+zip_store	.arc:.mfx:.mp4:.metallib
+
+# ---- Memory ----
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+mem_used	0x4e00000
+
+# ---- Graphics ----
+# MT Framework streams character textures into pool pages from the CPU after nvnTextureInitialize and never flushes them: without these the textures upload as zeros (black characters)
+tex_flush_upload	on
+tex_dirty_upload	on
+
+# ---- Shader split ----
+shader_groups	/nativeNXx64/=nativenxx64
+shader_note	Resident Evil 6 shaders (from the verified nx2android bring-up)
