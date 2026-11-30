@@ -12,6 +12,12 @@ name	METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version
 build	v393216	1.4.4	main=3e7443aca182388f98e13069311fb51f	sdk=f118ae1c2e7728471aaf1a0d58484968
 package	v393216
 
+# ---- Experimental frame rate ----
+# The game requests two display ticks per present. Use one tick for the 60 fps test.
+# This changes presentation only; gameplay and movie timing still need verification.
+present_interval	display
+fps_limit_present	1
+
 # ---- Memory ----
 mem_reserve	0x200000000
 mem_alias	0xB8000000

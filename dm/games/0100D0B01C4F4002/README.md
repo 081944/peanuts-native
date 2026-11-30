@@ -22,6 +22,10 @@ On 2026-11-30, the canonical test app reached the Chinese autosave notice and th
 
 Two relevant diagnostics remain: the host lacks `nvnQueueBuilderGetMemorySize`, and buffer-to-texture copies of packed depth-stencil format `0x35` are not implemented. Neither prevented this title-screen run; their consequences during gameplay are unverified. No reference-port stubs were added to suppress these lines.
 
+## Experimental 60 fps test
+
+The 30 fps title-screen run requested NVN present interval 2 on a 60 Hz display. The profile now selects `present_interval display`, using the existing host path that presents once per display tick, and `fps_limit_present 1`, exposing the launcher's presentation-only frame limit with a default of 60 fps. Choosing Game owned restores the game's original interval. This is an intentional experimental timing change requested for testing, not a new engine timing patch. No fixed-address write, shader change or frame generation is involved. Gameplay speed, animation and movie/audio synchronization at 60 fps remain unverified.
+
 ## Found on this game
 
 - [NXZR files exposed as compressed bytes](../../../docs/reference/packing.md#nxzr-files-exposed-as-compressed-bytes): the replacement-map header becomes an enormous allocation request before the first frame.
