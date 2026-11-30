@@ -4370,3 +4370,17 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+## A program with no vertex shader leaves the vertex stage bound (2026-11-30)
+
+Captain Tsubasa: Rise of New Champions (Tamsoft, SDK 9.3.0) drew nothing on Android: nn::gfx binds its one-stage programs (a vertex-only and a pixel-only one per BNSH, made without separation) with all graphics stage bits (0x1f), and the replay gave the vertex stage to the pixel program. On Maxwell the vertex stage cannot be disabled, so the vertex shader bound before stays: `vka_state_op` now leaves it when the new program is known to have no vertex shader (docs/reference/rendering.md, "A program with no vertex shader leaves the vertex stage bound"). Every game; programs with a vertex shader bind as before.
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/gfx/vk_android/vka_draw.c` | 4 | include `vka_bindprog.h`; `prog_ps` (the serial cache lookup, taken out of `resolve`) with a forward declaration; `OP_BIND_PROGRAM` replaces the stages of `vka_bindprog_mask` | `PEANUTS` on each hunk |
+| `dm/gfx/vk_android/vka_bindprog.h` | new | `vka_bindprog_mask`: the graphics stages a bind replaces | `PEANUTS` header |
+| `dm/host/tests/t_android_bindprog.c` | new | the mask cases and the Tsubasa / Dread bind sequences | `PEANUTS` header |
+| `dm/host/tests/Makefile` | 2 | `t_android_bindprog` in `run` | `# PEANUTS:` |
+| `docs/reference/rendering.md`, `docs/agents/symptoms.md` | 1 each | the section and its symptom line | docs |
+
+Not in the shader chain: no library rebuild. Upstream candidate: yes (a replay semantics fix for any nn::gfx game with one-stage shaders made without separation).
