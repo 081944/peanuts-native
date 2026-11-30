@@ -29,20 +29,25 @@ public final class FrontendLaunch extends Activity {
         String tid = Frontend.titleId(i.getStringExtra("title_id"));
         Game pg = tid == null ? pickedGame(i) : null;   // a .nup used where it is, named by its document or by a path the app cannot open
         if (pg != null) { byGame(pg); return; }
+        // PEANUTS begin: a pointer file (a custom Cocoon player, as Cocoon's .dpt for Vita) names the game in a few bytes, so a frontend can list a game whose
+        // folder stays where it is: "[peanuts_title_id] <16 hex>" is a card on Home, "[peanuts_game] <path>" the game itself
+        String path = tid == null ? pathOf(i) : null;
+        String[] ptr = path == null ? null : pointer(new File(Frontend.normal(path)));
+        if (ptr != null && ptr[0] != null) tid = ptr[0];
+        // PEANUTS end
         if (!Environment.isExternalStorageManager() && !copiedGame(tid)) {   // a game copied into the app (GameCopy) needs no All files access
             Toast.makeText(this, "Turn on All files access for " + getString(R.string.app_name) + ", then start the game again.", Toast.LENGTH_LONG).show();
             home(null);
             return;
         }
         if (tid != null) { byTitleId(tid); return; }
-        String path = pathOf(i);
         if (path == null) {
             fail(i.getData() != null
                     ? "The frontend sent " + i.getData() + ", which is not a file on this phone's storage by a path the app can read. Set the frontend to send the file's path, or its storage (SAF) URI from the phone's own storage."
                     : "The frontend sent no game: send the .nup (or the game folder) as the intent's data, or the extra \"game\" with its path.");
             return;
         }
-        File game = new File(Frontend.normal(path));
+        File game = new File(ptr != null ? ptr[1] : Frontend.normal(path));
         if (Nup.wrongCase(game)) { fail(game.getName() + ": rename it so that its name ends in \".nup\" or \".nsp\" (lower case); the game and the tools read only that name."); return; }
         if (!game.exists()) { fail(game + " is not there (the frontend sent " + path + ")."); return; }
         if (!game.canRead()) { fail(game + " cannot be read. Check that All files access is on."); return; }
@@ -98,6 +103,19 @@ public final class FrontendLaunch extends Activity {
         }
         String p = i.getStringExtra("game");
         return p != null && p.startsWith("/") ? p : null;
+    }
+
+    /** The target of a pointer file (Frontend.pointer), at most 256 bytes read as UTF-8; null when the file is not one */
+    private static String[] pointer(File f) {
+        if (f == null || !f.isFile() || f.length() > 256) return null;
+        byte[] b = new byte[(int) f.length()];
+        int n = 0;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            for (int r; n < b.length && (r = in.read(b, n, b.length - n)) > 0; ) n += r;
+        } catch (IOException e) {
+            return null;
+        }
+        return Frontend.pointer(new String(b, 0, n, java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**

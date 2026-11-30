@@ -1,0 +1,24 @@
+# Cocoon 3.12+ custom platform for Peanuts Native.
+# Import: Settings -> Library & data -> Platforms -> Custom players -> Select (YAML).
+#
+# Cocoon lists files, not folders, so each game is a few-byte pointer in ROMs/peanuts and the game itself
+# keeps its folder and pack where they are. A pointer is one line:
+#   [peanuts_title_id] 01002A000CD48000      (a card already on Home)
+#   [peanuts_game] /storage/emulated/0/Games/ResidentEvil6   (the game folder, or a .nup)
+# Peanuts Native reads the pointer and starts the game (android/FRONTENDS.md).
+name: Peanuts Native
+cocoon:
+  icon: switch
+  folder: coral
+scrape:
+  screenscraper: 225
+  igdb: 130
+  launchbox: Nintendo Switch
+  thegamesdb: 4971
+players:
+  - name: Peanuts Native
+    id: peanuts.native
+    app: dev.nxnative.android.peanuts/dev.peanuts.launch.LaunchActivity
+    game: { extra: game }
+    files: [pnx, nup]
+    resumes: no

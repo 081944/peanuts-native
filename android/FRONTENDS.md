@@ -37,6 +37,12 @@ A frontend needs no change of its own: each one lets you add an emulator by its 
 
 - ES-DE: a system in `custom_systems/es_systems.xml` with the same `<name>` as a bundled one (`switch`) replaces that system. Copy the bundled `switch` entry from ES-DE's own `es_systems.xml`, add `.nup` to its `<extension>` and add the Banana Native `<command>` lines below. Then Banana Native is one of the alternative emulators of the Switch system.
 - Daijisho and Beacon: add a player to the existing Switch platform with the `am start` arguments below, and add `nup` to its extensions.
+- Cocoon 3.12 and later: Settings › Library & data › Platforms › Custom players › **Select** imports [launchers/peanuts.yaml](launchers/peanuts.yaml), which names `dev.nxnative.android.peanuts/dev.peanuts.launch.LaunchActivity` and sends the game's path in `game`. Cocoon lists files, not folders, so each game is a pointer file in `ROMs/peanuts` and the game folder and pack stay where they are. A pointer is one line, read by `FrontendLaunch`:
+
+      [peanuts_title_id] 01002A000CD48000
+      [peanuts_game] /storage/emulated/0/Games/ResidentEvil6
+
+  The first names a card already on Home, the second a game folder (or a `.nup`). Any other file, a real `.nup` included, opens as the game itself.
 
 ## ES-DE
 

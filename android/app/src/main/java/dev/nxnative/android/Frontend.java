@@ -116,4 +116,26 @@ final class Frontend {
         if (t.startsWith("0x") || t.startsWith("0X")) t = t.substring(2);
         return t.matches("[0-9A-Fa-f]{16}") ? t.toUpperCase(Locale.ROOT) : null;
     }
+
+    /**
+     * A pointer file's text (a frontend's few-byte pointer, the idea of Cocoon's .dpt for Vita) → {title ID, null} or {null, path}; null when it is not a pointer.
+     * A frontend can then list a game whose folder stays where it is: "[peanuts_title_id] &lt;16 hex&gt;" names a card on Home, "[peanuts_game] &lt;path&gt;" the
+     * game itself. Only the first line counts, so a trailing newline is fine.
+     */
+    static String[] pointer(String text) {
+        if (text == null) return null;
+        String t = text.startsWith("\uFEFF") ? text.substring(1) : text;
+        int nl = t.indexOf('\n');
+        if (nl >= 0) t = t.substring(0, nl);
+        t = t.trim();
+        if (t.startsWith("[peanuts_title_id]")) {
+            String id = titleId(t.substring("[peanuts_title_id]".length()));
+            return id == null ? null : new String[] {id, null};
+        }
+        if (t.startsWith("[peanuts_game]")) {
+            String p = t.substring("[peanuts_game]".length()).trim();
+            return p.startsWith("/") ? new String[] {null, normal(p)} : null;
+        }
+        return null;
+    }
 }

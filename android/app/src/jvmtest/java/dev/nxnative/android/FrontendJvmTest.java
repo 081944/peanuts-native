@@ -67,6 +67,16 @@ public final class FrontendJvmTest {
         eq(null, Frontend.titleId("040074A01BF1200"), "15 digits");
         eq(null, Frontend.titleId("040074A01BF1200G"), "not hex");
         eq(null, Frontend.titleId(null), "null");
+        // pointer files (a frontend's few-byte pointer, the idea of Cocoon's .dpt for Vita)
+        eq("01002A000CD48000", Frontend.pointer("[peanuts_title_id] 01002a000cd48000\n")[0], "pointer title ID");
+        eq(null, Frontend.pointer("[peanuts_title_id] 01002a000cd48000")[1], "pointer title ID has no path");
+        eq("01002A000CD48000", Frontend.pointer("\uFEFF[peanuts_title_id] 01002A000CD48000\r\n")[0], "BOM and CRLF");
+        eq("/storage/emulated/0/Games/RE6", Frontend.pointer("[peanuts_game] /sdcard/Games/RE6\n")[1], "pointer path, alias made one");
+        eq(null, Frontend.pointer("[peanuts_game] /sdcard/Games/RE6")[0], "pointer path has no title ID");
+        eq(null, Frontend.pointer("not a pointer"), "not a pointer");
+        eq(null, Frontend.pointer("[peanuts_title_id] 1234"), "a bad title ID");
+        eq(null, Frontend.pointer("[peanuts_game] relative/path"), "a relative path");
+        eq(null, Frontend.pointer(null), "null pointer");
         System.out.println("ok " + n);
     }
 }
