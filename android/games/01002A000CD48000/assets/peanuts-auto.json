@@ -1,0 +1,8 @@
+{
+  "game": "/sdcard/Games/ResidentEvil6",
+  "pack": "/sdcard/Games/ResidentEvil6/android-pack",
+  "save": "/sdcard/Games/ResidentEvil6/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
