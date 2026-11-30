@@ -331,6 +331,7 @@ android {
 
     defaultConfig {
         applicationId nxLive ? 'dev.bananative.android' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // PEANUTS: nxAppId
+        manifestPlaceholders = [nxIcon: '@mipmap/ic_launcher', nxIconRound: '@mipmap/ic_launcher_round']   // PEANUTS: a per-game APK replaces these (peanuts-games.gradle)
         resValue 'string', 'app_name', nxPlay || nxLive ? 'Banana Native' : nxApp ? nxLabel : 'Banana Native test'
         minSdk nxMinSdk   // PEANUTS: 31 (see nxMinSdk above)
         targetSdk 35
@@ -672,3 +673,6 @@ if (nxGenericHost) {
     android.sourceSets.main.assets.srcDir(genRoot)
     tasks.named('preBuild') { dependsOn genProfiles }
 }
+
+// PEANUTS per-game APK: -PnxAutoGame=<title ID> adds android/games/<title ID>/assets and res/ (peanuts-auto.json, companion, icon)
+apply from: file('peanuts-games.gradle')
