@@ -4370,3 +4370,13 @@ carry their attributes. The Mac keeps its copy-on-write clone and swap.
 | `dm/host/hle_fs.c` | 2 | a commit copies what changed; a mount updates `.work` | `PEANUTS` |
 | `android/app/src/main/java/dev/nxnative/android/SaveStore.java` | 6 | the launcher's journal reads `.dm-keep` and replaces as stage 2 does | `PEANUTS`, `PEANUTS begin`/`end` |
 | `dm/tools/tests/test_android_saves.py` | 3 | the delta scenarios, checked on both sides; `HostDelta`: folder attributes and mode with real xattrs | `PEANUTS`, `PEANUTS begin`/`end` |
+
+### Mega Man 11 (0100B0C0086B0000) game profile (2026-11-30)
+
+Adds the Android game profile and generated shader tables for Mega Man 11 (1.0.1, `v65536`), Capcom's MT Framework on SDK 4.5.0. Packed on the PC, played on an AYN Thor (Turnip 27.0.0-R2).
+
+| File | Hunks | Change | Marker |
+|---|---|---|---|
+| `dm/games/0100B0C0086B0000/` (new: `game.tsv`, `README.md`, shader tables) + its row in `dm/games/README.md` | 1 | Peanuts-only profile for Mega Man 11 (`1.0.1`) | marked (`game.tsv`, `README.md`, row); generated tables allow-listed in `peanuts/upstream-unmarked.txt` |
+
+Upstream candidate: yes (the game profile).
