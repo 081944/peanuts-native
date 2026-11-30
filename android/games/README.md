@@ -139,6 +139,22 @@ Values used by the RE6 APK:
    It opens directly into `GameActivity`; there is no Home screen, no "Who's playing?" and no Turnip
    recommendation when `skip_driver_prompt` is true.
 
+## MGS4 build description
+
+The `mgs4` branch uses the same per-game APK flow as RE6, with these existing values:
+
+| Item | Value |
+|---|---|
+| program/profile ID | `0100D0B01C4F4002` |
+| applicationId | `dev.nxnative.android.mgs4` |
+| label | `METAL GEAR SOLID 4` |
+| game folder | `/sdcard/Games/MGS4` |
+| pack | `/sdcard/Games/MGS4/android-pack` |
+| saves | `/sdcard/Games/MGS4/save` |
+| icon resource | `ic_mgs4` |
+
+The [game note](../../dm/games/0100D0B01C4F4002/README.md) records the resolved startup abort and verified title-screen run. Gameplay beyond that screen remains unverified.
+
 ## config.json
 
 | Key | Meaning |

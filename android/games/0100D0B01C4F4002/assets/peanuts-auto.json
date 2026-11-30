@@ -1,0 +1,8 @@
+{
+  "game": "/sdcard/Games/MGS4",
+  "pack": "/sdcard/Games/MGS4/android-pack",
+  "save": "/sdcard/Games/MGS4/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

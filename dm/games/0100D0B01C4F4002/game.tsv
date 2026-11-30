@@ -1,0 +1,26 @@
+# Game profile of METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version (Switch, update 1.4.4).
+# The profile is new; memory and NVN values are not measured yet.
+
+# ---- Identity ----
+title_id	0100D0B01C4F4002
+program_id	0100D0B01C4F4002
+
+# ---- App ----
+name	METAL GEAR SOLID 4: Guns of the Patriots - Master Collection Version
+
+# ---- Versions ----
+build	v393216	1.4.4	main=3e7443aca182388f98e13069311fb51f	sdk=f118ae1c2e7728471aaf1a0d58484968
+package	v393216
+
+# ---- Memory ----
+mem_reserve	0x200000000
+mem_alias	0xB8000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	version.id
+shader_versions	v393216
+shader_groups	common/shaders/=shaders
+shader_note	Konami VPAK shader packs in common/shaders

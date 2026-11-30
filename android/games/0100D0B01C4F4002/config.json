@@ -1,0 +1,9 @@
+{
+  "slug": "mgs4",
+  "label": "METAL GEAR SOLID 4",
+  "icon": "ic_mgs4",
+  "game": "/sdcard/Games/MGS4",
+  "pack": "/sdcard/Games/MGS4/android-pack",
+  "save": "/sdcard/Games/MGS4/save",
+  "pack_engine": "fake"
+}
