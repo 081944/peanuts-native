@@ -1165,7 +1165,7 @@
       ],
       "readme_update": "1.0.0",
       "package": "v0",
-      "companion": false,
+      "companion": true,
       "since": "0.1.8",
       "contributors": [
         "shamonj03"
