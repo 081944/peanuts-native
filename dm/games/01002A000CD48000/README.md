@@ -129,6 +129,14 @@ The replacement body and white dress use 51 and 48 bones respectively, and have 
 
 The next experiment is read-only tracing of the normal Ada creation/resource-load and release sequence, keyed to this build. After identifying and verifying an engine rebuild request, first test a queued change at a natural model-reload boundary, then a live game-thread rebuild that preserves player state. No hook, actor-pointer write, APK modification or new phone run was performed for this feasibility check. Immediate in-scene switching remains unimplemented and unverified.
 
+The requested interaction is a lower-screen touch during Ada campaign play, with an immediate change in the current scene and preserved player state. The existing companion Presentation and runtime supply the lower-screen UI. On this native host, `Settings::IsNceEnabled()` is always true and `pnrt_stubs.cpp` rejects generic Call/Sequence actions; a companion button cannot call an arbitrary guest function through that bridge. Format-2 load plans do support a separately allocated ARM64 guest helper, verified main patches and a mailbox (`peanuts_helper.cpp`, `mod_load_plan.h`). This offers an existing route for a game-thread request once the RE6 lifecycle entry and its ABI have been verified; no helper or costume button has been installed yet.
+
+### Startup black interval: file check (2026-12-01, open)
+
+The owner reported an initially black picture with sound, followed by the title picture. A startup run with no automated button input eventually displayed the complete logo and `PRESS ANY BUTTON`; the screenshot was too late to capture the reported black interval. The root cause remains unverified.
+
+A full path inventory compared 60,646 local extracted RomFS files with 38,719 device files. All 21,927 absent paths belong to French, German, Italian, Polish, Portuguese, Russian or Spanish resources (language directory or filename suffix); no movie file is absent. All 39 distinct successful startup `app:/` open paths exist in the device inventory. The startup log's only missing paths are `resource/startup.xfw` and `nativeNXx64/sa/NX_64/Init.arc` (the latter requested twice); both are also absent from the local extraction, so this does not establish a transfer omission or whether those probes are required. The device's `re6logo.mp4`, `re6title.mp4` and `Title.arc` match the local extraction by SHA-256. The first logo decoder returned 502 frames in this run; this proves decoded outputs, not correct on-screen presentation during the black interval. There is no evidence from these checks of a missing current-language startup resource causing the symptom. The owner's requested scope was a file check only; no rendering fix or automatic input was added.
+
 ## Open
 
 - Gameplay was exercised briefly with existing saves; full campaign progression, save round trips and the movie path remain unverified.
