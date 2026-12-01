@@ -214,16 +214,51 @@ from Android's debug certificate, so it cannot replace an installed debug APK di
 Release artifacts were checked for their signature, disabled debugging, application version,
 ZIP layout and platform API references; gameplay verification used the debug package above.
 
-## Secondary display after MOD validation
+## Offline startup
 
-The reference reads field ID, player position/yaw and calendar state from guest memory. It indexes
-`BASE/FIELD/PANEL/ROADMAP` in `ALL_ASIA.CPK`, parses `ROADMAP.TBL`, decompresses CRILAYLA and decodes
-DXT1/DXT5 images for an Android `Presentation` map with a live player marker.
+At the user's request, the exact main build's instruction at `0xcb446c` changes from
+`mov w8, #1` (`28008052`) to `b 0xcb4954` (`3a010014`). This follows the NX2Android reference's
+network sequence skip: the target sets `x0` to -1 and branches to the original epilogue at
+`0xcb5110`. It deliberately bypasses the game's startup confirmation, independently of costume
+MOD selection. The rewriter checks the build and original bytes. The final rewritten main was
+checked for the branch, and the independent test APK reached the opening movie without answering
+a network question.
 
-Port this through the repository's companion framework after reviewing its memory snapshots and
-resource APIs. Validate scene transitions, invalid pointers, map coordinates, display removal,
-activity recreation and stopping the game. MOD controls and map display must follow actual game
-state, with exact build gating and no writes from the map reader.
+## Secondary display map
+
+The dedicated APK selects `dev.p5r.P5RCompanion` through its packaged launch asset. It uses the
+shared [compiled companion page](../../../docs/reference/packing.md#compiled-companion-pages-in-dedicated-apks)
+path, retaining the normal secondary-display placement, Off setting and controller focus policy.
+The map view polls at 20 Hz while visible and supports a player direction marker, a short trail,
+dragging, pinch/button zoom, follow/reset and cycling map layers.
+
+`companion_android.c`, included by this game's `runtime_android.c`, follows the NX2Android
+reference's field task, resource handle and model-node traversal. It requires the registered
+main build before publishing its base. Every guest copy uses `plat_mem_read`; traversal has a
+total budget, position/quaternion values are checked, and task/tag/manager roots are checked
+again before returning a valid snapshot. Calendar is at `0x22162c8`, field task/tag at
+`0x22c5468`/`0x22c5460`, and model buckets at `0x22cbb20`. No game memory is written by the map reader.
+
+Prepare resources outside the repository:
+
+```sh
+python scripts/build_p5r_maps.py --cpk <dump>/updates/65536/RomFS/CPK/ALL_ASIA.CPK \
+  --out <work>/companion/p5r-map
+```
+
+Copy that folder to `<game>/peanuts/p5r-map/`, with `index.json` directly inside it. The Asian
+archive stores `ROADMAP.TBL` under `SC/FIELD/PANEL/ROADMAP/`, while its shared DDS images are under
+`BASE/FIELD/PANEL/ROADMAP/`. The builder uses the existing CPK/CRILAYLA reader and Pillow's DDS
+decoder, prepares PNGs and preserves field offsets, texture group indices and scale/1.5 world
+conversion. The actual extraction produced 267 images for 210 fields (10,272,502 bytes including
+the index). Resources are external to the APK and must remain with the game.
+
+On 2026-12-01 an independent debug APK on Turnip R8 used a save copy. Logs confirmed the exact-build
+reader and companion Presentation on Screen-2, and the lower display rendered its map interface.
+Development was then paused at the user's request; the user subsequently reported that a short
+manual test worked normally. Detailed scene transitions, coordinate/heading accuracy in other
+areas, multiple floors, display removal/reconnection and activity recreation remain open.
+The signed 1.0.0 APK has not yet been updated with this feature.
 
 ## Found on this game
 
@@ -238,5 +273,6 @@ state, with exact build gating and no writes from the map reader.
 
 - Validate later Chinese dialogue, gameplay, audio, input and actual load/save on Turnip.
 - Measure 60 FPS timing and performance in gameplay, including fades and scene transitions.
-- Validate remaining costume models, answer-hint scenes and MOD disable/reload cases; then port the secondary-screen companion.
+- Validate remaining costume models, answer-hint scenes and MOD disable/reload cases.
+- Extend secondary-map validation to transitions, other areas, multiple floors and display lifecycle changes.
 - Validate 720p rendering and its performance on Turnip; Fill remains outside the baseline.

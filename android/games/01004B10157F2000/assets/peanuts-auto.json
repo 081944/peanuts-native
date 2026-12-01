@@ -1,6 +1,7 @@
 {
   "title_id": "01004B10157F2000",
   "language": "zh-Hans",
+  "native_companion": "dev.p5r.P5RCompanion",
   "game": "/sdcard/Games/Persona5Royal",
   "pack": "/sdcard/Games/Persona5Royal/android-pack",
   "save": "/sdcard/Games/Persona5Royal/save",
