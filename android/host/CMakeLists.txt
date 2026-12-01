@@ -132,6 +132,11 @@ function(nxhost_add tgt game)
   set(SEED_H ${GEN}/${game}/vk_prewarm_seed.h)
   add_custom_target(${tgt}_seed COMMAND ${Python3_EXECUTABLE} ${ROOT}/dm/games/game.py seed ${game} ${SEED_H} BYPRODUCTS ${SEED_H} COMMENT "prewarm seed ${game}")
   add_library(${tgt} SHARED ${HOST_C} ${GFX_C} ${ASM_OUT} ${GAME_H} ${SEED_H})
+  # Optional game-owned native hooks. Generic hosts do not compile fixed-address game code.
+  file(GLOB GAME_RUNTIME_C CONFIGURE_DEPENDS ${ROOT}/dm/games/${game}/runtime_android.c)
+  if(GAME_RUNTIME_C)
+    target_sources(${tgt} PRIVATE ${GAME_RUNTIME_C})
+  endif()
   add_dependencies(${tgt} ${tgt}_seed)
   target_link_libraries(${tgt} PRIVATE peanuts_rt)   # PEANUTS: the companion runtime
   set_target_properties(${tgt} PROPERTIES LINKER_LANGUAGE CXX)   # PEANUTS: link with the C++ driver so libc++ comes in (the host is C)
