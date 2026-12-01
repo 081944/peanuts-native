@@ -77,6 +77,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | Grezzo's frame controller least and most extra vsyncs behind a fixed global (Link's Awakening) | frame rate | blocked: one build on hand | checked: main 909e904af78ac1b8 (1.1.0), where the row was found; another project describes the same bytes for 1.0.1 | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | the game's own frame controller: its clamp to the two bytes and the game manager's pointer are plain code a function fingerprint could find |
 | `build` → `game` | Grezzo's frame governor enable and last-frame-slow bytes at a fixed address (Echoes of Wisdom) | frame rate | blocked: one build on hand | checked: main 9f221e1afa65ba54 (1.1.0), where the row was found | 1 | [The Legend of Zelda: Echoes of Wisdom](../../dm/games/01008CF01BAAC000/README.md) | the game's own frame governor, rewritten since Link's Awakening (no least and most bytes): the game manager is a static object the frame task's code names, which a function fingerprint could find |
 | `build` → `game` | Tears of the Kingdom elapsed-time step on Android | frame rate | blocked: a new build needs its timing hooks checked | checked: Thor cave tests at the 20, 30, 60 and 120 FPS caps, 2026-11-18 | 1 | [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) | the FPSLocker frame-step sites and the elapsed tick field are specific to this build |
+| `build` → `game` | 720p internal render dimensions | rendering | kept: fixed offsets are restricted to the reviewed 1.0.2 main build | checked: original instructions and replacement immediates verified by disassembly | 1 | [Persona 5 Royal (Asia)](../../dm/games/01004B10157F2000/README.md) | the game's own handheld and dock render configuration constants |
 | `build` → unreviewed | 60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step | frame rate | unreviewed | checked: v0 main (764daf48e0d3500e369c1baffa5159d6): all 11 bit-6 checks on [GEngine+0x9c4] verified on Android (60 fps at 1.00x battle clock speed) | 1 | [DRAGON BALL: Sparking! ZERO](../../dm/games/010035F022078000/README.md) | DefaultEngine.ini enables bUseFixedFrameRate=True with FixedFrameRate=30.0; bypassing all 11 bit-6 checks routes both UpdateTimeAndHandleMaxTickRate and the 60 Hz battle step onto the native 60 fps path |
 | `build` → unreviewed | cutscene frame time from the game clock at a 60 fps target | frame rate | unreviewed | judgement | 1 | [Metroid Dread](../../dm/games/010093801237C000/README.md) | the engine's per-frame function picks the cutscene's audio clock over the game clock by a predicate at a fixed offset |
 | `build` → unreviewed | rename bUseFixedFrameRate INI lookup key to xUseFixedFrameRate | frame rate | unreviewed | judgement | 1 | [Stray](../../dm/games/010075101EF84000/README.md) | DefaultEngine.ini sets bUseFixedFrameRate=True and FixedFrameRate=30.0, overriding t.MaxFPS; renaming the INI key keeps bUseFixedFrameRate false so hle_fpslock.c unlocks 60 fps |
@@ -108,7 +109,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](#nierautomata-the-end-of-yorha-edition-0100b8e016f76000) | 8 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [Paper Mario: The Thousand-Year Door](#paper-mario-the-thousand-year-door) | 1 | 0 | 1 | 0 | 0 | `build` → `game` |
 | [Persona 5 Royal](#persona-5-royal) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
-| [Persona 5 Royal (Asia)](#persona-5-royal-asia) | 0 | 0 | 0 | 0 | 1 | `build` → `game` |
+| [Persona 5 Royal (Asia)](#persona-5-royal-asia) | 4 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
 | [Pokémon Brilliant Diamond](#pokémon-brilliant-diamond) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Pokémon Mystery Dungeon: Rescue Team DX](#pokémon-mystery-dungeon-rescue-team-dx) | 131 | 0 | 0 | 0 | 0 | `build` → `engine` |
 | [Pokémon Shield](#pokémon-shield) | 4 | 0 | 0 | 0 | 1 | `build` → `game` ×2 |
@@ -547,11 +548,16 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 
 ### Persona 5 Royal (Asia)
 
-[Persona 5 Royal (Asia)](../../dm/games/01004B10157F2000/README.md), `01004B10157F2000`.
+[Persona 5 Royal (Asia)](../../dm/games/01004B10157F2000/README.md), `01004B10157F2000`, [patches.py](../../dm/games/01004B10157F2000/patches.py).
 
+- **`build` → `game`**, rendering, kept: fixed offsets are restricted to the reviewed 1.0.2 main build, checked: original instructions and replacement immediates verified by disassembly: 720p internal render dimensions. The game's own handheld and dock render configuration constants
 - **`build` → `game`**, frame rate, blocked: one build on hand, and the function that builds the chain is not located yet, checked: main d4b150b29a931cd3 (1.0.2): the chain is that of a community cheat for this build, its first pointer lies in bss; the code that makes the chain was not found: Persona 5 Royal's present interval at the end of a fixed pointer chain. The game's own display object behind a global of main, at offsets of this build
 
-- **1.0.2 `main`** `d4b150b2…`
+- **1.0.2 `main`** `d4b150b2…` ([patches.py:10](../../dm/games/01004B10157F2000/patches.py#L10))
+  - cut `+0x10a4c80`: handheld render width 960 -> 1280
+  - cut `+0x10a4c90`: handheld render height 540 -> 720
+  - cut `+0x10a4cfc`: dock render width 1440 -> 1280
+  - cut `+0x10a4d00`: dock render height 810 -> 720
   - host [hle_fpslock.c:96](../../dm/host/hle_fpslock.c#L96): engine frame limit set to fps_target: Persona 5 Royal present interval
 
 ### Pokémon Brilliant Diamond

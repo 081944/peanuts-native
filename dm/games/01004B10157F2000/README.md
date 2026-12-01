@@ -5,6 +5,7 @@ Modules: `main`, `subsdk0` (NintendoSDK_movie), `sdk`.
 
 **Current:** the dedicated Android debug APK builds and boots with the full Vulkan shader library
 on Turnip. Simplified Chinese startup screens and the original save's load list render.
+Both operation modes use patched 1280x720 internal rendering, with dock mode still the default.
 The 60 FPS presentation policy and build-gated fade timing plan are enabled; sustained gameplay
 performance remains under user testing. Extraction confirms the same three module build IDs as
 the [western release](../01005CA01580E000/README.md), while this Asian release uses
@@ -71,7 +72,29 @@ for the shared mechanism.
 The rebuilt APK's phone log reports `reviewed FPS code plan: 19 words; selected`, a 60 FPS limit,
 and `present tick 60 Hz, interval mode display`. Startup samples reach 60.0-60.1 FPS.
 GPU-heavy scenes can still fall below 60; the unlock does not establish stable performance
-throughout the game. Resolution remains unchanged.
+throughout the game.
+
+### 720p internal rendering
+
+At the user's request, `patches.py` sets both handheld and dock internal rendering to
+1280x720, preserving the default dock operation mode. The exact main build and original
+instruction bytes gate all four cuts. In the configuration
+constructor at `0x10a4c40`, `0x10a4c80` supplies the 960 width and `0x10a4c90` supplies the 540
+height. The patched instructions supply 1280 and 720 respectively. The earlier NX2Android
+reference writes zero to the width field instead; this port uses an explicit 1280 width.
+This deliberately changes the game's own resolution policy, not the renderer.
+The dock constants at `0x10a4cfc` and `0x10a4d00` change from 1440x810 to 1280x720.
+Output targets remain 1280x720 handheld and 1920x1080 docked. Sustained performance at 720p
+needs user testing.
+
+On 2026-12-01 all four rewritten instructions were checked against both the original NSO and
+the final Android pack, including explicit 1280 width immediates. The APK rebuild and installation
+succeeded. A short Turnip R8 boot reached the frame loop with 60.0-60.1 FPS startup samples;
+this does not validate later 720p gameplay performance. The test used a save copy, was stopped,
+and the original save selection was restored; all 13 original save hashes remained unchanged.
+The focused patch registry/rewrite-key tests (9) and profile/docs tests (33) passed in separate
+test processes. Their combined invocation fails Git-dependent documentation fixtures on this
+Windows environment; it is not claimed to pass.
 
 Focused profile, documentation, packer, game-list, language and frontend checks ran 51 tests:
 passed, one skipped for a missing JVM test dependency. The complete Python suite was also attempted
@@ -127,4 +150,4 @@ state, with exact build gating and no writes from the map reader.
 - Validate later Chinese dialogue, gameplay, audio, input and actual load/save on Turnip.
 - Measure 60 FPS timing and performance in gameplay, including fades and scene transitions.
 - Integrate and validate the costume hooks and CPK mods, then the secondary-screen companion.
-- Resolution changes and Fill remain outside the baseline until independently checked.
+- Validate 720p rendering and its performance on Turnip; Fill remains outside the baseline.
