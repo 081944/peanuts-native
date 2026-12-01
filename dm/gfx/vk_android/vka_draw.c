@@ -325,11 +325,17 @@ static int view_same(const view_t *a, const view_t *b) {
     return a->set_levels == b->set_levels && a->set_layers == b->set_layers && a->set_format == b->set_format && (!a->set_levels || (a->base_level == b->base_level && a->nlevels == b->nlevels)) &&
            (!a->set_layers || (a->min_layer == b->min_layer && a->nlayers == b->nlayers)) && (!a->set_format || a->format == b->format);
 }
+static int tex_same(const tex_t *a, const tex_t *b) {
+    if (a == b) return 1;
+    if (!a || !b) return 0;
+    if (a->serial || b->serial) return a->serial == b->serial;
+    return a->mem == b->mem && a->off == b->off && a->d.format == b->d.format && a->d.width == b->d.width && a->d.height == b->d.height;
+}
 static int rt_same(const p_set_rt *a, int ha, const p_set_rt *b, int hb) {
     if (!ha || !hb) return !ha && !hb;
-    if (a->n != b->n || a->depth != b->depth || !!a->has_dview != !!b->has_dview || (a->has_dview && !view_same(&a->dview, &b->dview))) return 0;
+    if (a->n != b->n || !tex_same(a->depth, b->depth) || !!a->has_dview != !!b->has_dview || (a->has_dview && !view_same(&a->dview, &b->dview))) return 0;
     for (int i = 0; i < a->n && i < 8; i++) {
-        if (a->color[i] != b->color[i] || !!a->has_cview[i] != !!b->has_cview[i]) return 0;
+        if (!tex_same(a->color[i], b->color[i]) || !!a->has_cview[i] != !!b->has_cview[i]) return 0;
         if (a->color[i] && a->has_cview[i] && !view_same(&a->cview[i], &b->cview[i])) return 0;
     }
     return 1;

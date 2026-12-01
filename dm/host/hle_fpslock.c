@@ -400,7 +400,12 @@ void dm_fps_step_fold(void);   // below: the frame limit folded into the frame s
 int dm_fps_target(void) {
     int t = atomic_load(&g_target);
     if (t >= 0) return t;
-    const char *e = getenv("DM_FPS_TARGET"); t = e ? atoi(e) : DM_GAME_FPS_TARGET;
+    const char *e = getenv("DM_FPS_TARGET");
+#ifdef DM_RUNTIME_PROFILE
+    // The Android UI can poll nxhost_fps_cap_status() before host_preload() loads g_profile; never latch 0 from the zero-initialized profile.
+    if (!e && !g_profile.magic) return 0;
+#endif
+    t = e ? atoi(e) : DM_GAME_FPS_TARGET;
     if (!target_ok(t)) { LOG("[RED] DM_FPS_TARGET=%s: must be 0, 15, 20, 30, 40, 45 or 60; leaving the game's frame limit", e); t = 0; }
     int was = -1;
     if (atomic_compare_exchange_strong(&g_target, &was, t)) g_target_src = e ? "DM_FPS_TARGET" : "game profile fps_target";
@@ -882,7 +887,7 @@ void dm_fps_lock_tick(void) {
             uint64_t a = obj + L->field + 4 * (uint64_t)c; uint32_t cur, want; char was[16];
             if (!rd(a, &cur, sizeof cur)) break;
             if (L->kind == FPS_F32 || L->kind == MS_F32) {
-                int ms = L->kind == MS_F32; float f, w = ms ? ms_want(target) : (float)target; memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
+                int ms = L->kind == MS_F32; float f, w = ms ? ms_want(target) : (float)(target + (target == 60 ? (int)L->scale : 0)); memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
                 if (cur == want || !(ms ? f >= 8 && f <= 100 : f >= 10 && f <= 120)) continue;   // already set, or not set yet (RE Engine: 6000 at boot; Unreal: 0 = no limit until the config sets it)
                 snprintf(was, sizeof was, ms ? "%.3f ms" : "%g", f);
             } else if (L->kind == SECS_F32) {
@@ -915,7 +920,7 @@ void dm_fps_lock_tick(void) {
                 else if (L->kind == SECS_F32) snprintf(now, sizeof now, "%.5f s (%d fps)", 1.0 / target, target);
                 else if (L->kind == TICKS_U32) snprintf(now, sizeof now, "%u (%d fps)", want, target);
                 else if (L->kind == MODE_U32) snprintf(now, sizeof now, "1 (%d fps)", target);
-                else snprintf(now, sizeof now, "%u%s", L->kind == FPS_F32 ? (unsigned)target : want, L->kind == FPS_F32 || L->kind == FPS_I32 ? " fps" : " vsyncs");
+                else snprintf(now, sizeof now, "%u%s", L->kind == FPS_F32 ? (unsigned)(target + (target == 60 ? (int)L->scale : 0)) : want, L->kind == FPS_F32 || L->kind == FPS_I32 ? " fps" : " vsyncs");
                 LOG("main: %s%s %s → %s (%s)", L->what, L->copies > 1 ? (c ? " (render thread)" : " (game thread)") : "", was, now, src); }
         }
     }
