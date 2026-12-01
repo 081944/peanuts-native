@@ -10,6 +10,8 @@ The game, pack and save paths stay where the config says; no game data goes into
 The on-device packer needs a stage built on the Mac/Linux (android/ONDEVICE.md); without one (or with
 "pack_engine": "fake" in the config) the APK is built with the simulated engine, which only affects
 "Prepare" on the phone: an existing pack still runs.
+Use --release for a non-debuggable build signed with NX_SIGN_STORE, NX_SIGN_ALIAS and NX_SIGN_PASS.
+With none set, .local/signing/release.json supplies the project's local release identity.
 """
 import argparse
 import json
@@ -27,7 +29,15 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", required=True, help="title ID of the profile in dm/games (16 upper-case hex digits)")
     ap.add_argument("--pack-engine", choices=("native", "fake"), help="override config.json's pack_engine")
+    ap.add_argument("--release", action="store_true", help="build a signed release using NX_SIGN_* environment variables")
     args = ap.parse_args()
+    local_sign = REPO / '.local' / 'signing' / 'release.json'
+    if args.release and (any(os.environ.get(key) for key in ("NX_SIGN_STORE", "NX_SIGN_ALIAS", "NX_SIGN_PASS")) or not local_sign.is_file()):
+        missing = [key for key in ("NX_SIGN_STORE", "NX_SIGN_ALIAS", "NX_SIGN_PASS") if not os.environ.get(key)]
+        if missing:
+            sys.exit("release signing requires environment variables: " + ", ".join(missing))
+        if not Path(os.environ["NX_SIGN_STORE"]).is_file():
+            sys.exit("NX_SIGN_STORE must name an existing keystore")
 
     title = args.game
     if not re.fullmatch(r"[0-9A-F]{16}", title):
@@ -65,8 +75,9 @@ def main() -> int:
 
     app = REPO / "android" / "app"
     gradlew = app / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    variant = "release" if args.release else "debug"
     cmd = [
-        str(gradlew), "assembleDebug",
+        str(gradlew), "assembleRelease" if args.release else "assembleDebug",
         f"-PnxGames={title}",
         "-PnxApp=peanuts",
         f"-PnxAppId={slug}",
@@ -74,6 +85,8 @@ def main() -> int:
         f"-PnxLabel={label}",
         f"-PnxPackEngine={engine}",
     ]
+    if args.release:
+        cmd.append("-PnxRelease=true")
     if stage:
         cmd.append(f"-PnxPackStage={stage}")
     if "generic_host" in cfg:
@@ -87,14 +100,14 @@ def main() -> int:
     print(f"Building {label} ({title}) as dev.nxnative.android.{slug}")
     subprocess.run(cmd, cwd=app, check=True)
 
-    apks = sorted((REPO / "android" / "app" / "build" / "outputs" / "apk" / "debug").glob("*.apk"),
+    apks = sorted((REPO / "android" / "app" / "build" / "outputs" / "apk" / variant).glob("*.apk"),
                   key=lambda p: p.stat().st_mtime)
     if not apks:
-        sys.exit("the build finished but no APK is in android/app/build/outputs/apk/debug")
+        sys.exit(f"the build finished but no APK is in android/app/build/outputs/apk/{variant}")
     apk = apks[-1]
     out_dir = game_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{slug}.apk"
+    out = out_dir / (f"{slug}-release.apk" if args.release else f"{slug}.apk")
     shutil.copy2(apk, out)
     print(out)
     return 0
