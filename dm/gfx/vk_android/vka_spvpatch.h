@@ -62,4 +62,9 @@ uint32_t *vka_spv_precise_depth(const uint32_t *words, size_t count, size_t *out
 // every source lane in its quad) made quad swaps and broadcasts, which keep helper invocations (vka_spvpatch.c vka_spv_quad_shfl). A malloc'd copy (*out_nw words; *sites
 // the calls replaced); NULL with err empty when there is none, NULL with the reason in err when it cannot be rewritten
 uint32_t *vka_spv_quad_shfl(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
+
+// Unity PostProcessing v2 ACES 2D LUT baker (ACES_to_ACEScc) clamps linear RGB with NMax(0.0, x) before Log2, producing -inf -> NaN in HSV on Vulkan/Adreno
+// (grey space background / black halos around stars in Outer Wilds). When a fragment shader contains ACEScc_MIDGRAY (0x3ed3c1dc), GLSL.std.450 Log2, and NMax/FMax against
+// float 0.0, replace that 0.0 operand with 2^-16 (0x37800000, the ACEScc black floor). Returns NULL when nothing matches.
+uint32_t *vka_spv_aces_floor(const uint32_t *w, size_t nw, size_t *out_nw, int *sites);
 // PEANUTS end

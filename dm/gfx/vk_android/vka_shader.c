@@ -406,6 +406,15 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
         size_t count = 0;
         uint32_t *precise = vka_spv_precise_depth(*w, *nb / sizeof **w, &count);
         if (precise) { free(*w); *w = precise; *nb = count * sizeof **w; }
+        if (VKA_ENV("DM_VK_ACES_FLOOR", 1)) {
+            size_t ac = 0; int sites = 0;
+            uint32_t *aces = vka_spv_aces_floor(*w, *nb / sizeof **w, &ac, &sites);
+            if (aces) {
+                static _Atomic int n;
+                if (atomic_fetch_add(&n, 1) < 8) VLOG("pixel shader %016llx: %d ACEScc floor clamp%s raised 0.0 → 2^-16 (DM_VK_ACES_FLOOR)", (unsigned long long)key, sites, sites == 1 ? "" : "s");
+                free(*w); *w = aces; *nb = ac * sizeof **w;
+            }
+        }
     }
     if (e->flags & DMSH_VK_F_SUBGROUP) single_lane(key, e->stage, w, nb);
     if (e->flags & DMSH_VK_F_SUBGROUP) quad_shfl(key, e->stage, w, nb);   // PEANUTS: quad shuffles keep their helper lanes
