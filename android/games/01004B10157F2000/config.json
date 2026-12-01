@@ -1,0 +1,9 @@
+{
+  "slug": "p5r",
+  "label": "Persona 5 Royal",
+  "game": "/sdcard/Games/Persona5Royal",
+  "pack": "/sdcard/Games/Persona5Royal/android-pack",
+  "save": "/sdcard/Games/Persona5Royal/save",
+  "pack_engine": "fake",
+  "icon": "ic_p5r"
+}
