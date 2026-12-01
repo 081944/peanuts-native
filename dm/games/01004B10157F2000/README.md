@@ -227,6 +227,9 @@ state, with exact build gating and no writes from the map reader.
 
 ## Found on this game
 
+- A dedicated signed APK initially opened setup instead of the game because the external-command
+  gate removed its asset defaults; see the resolved
+  [dedicated release auto-launch](../../../docs/reference/packing.md#a-dedicated-release-opens-setup-instead-of-its-game) mechanism.
 - The shared executable builds use the existing
   [Needle extraction](../../../docs/reference/shaders.md#needle-shader-containers-in-main-and-gfd-archives)
   and [linear render-target storage fix](../../../docs/reference/nvn-objects.md#linear-render-target-storage-without-the-linear-flag).
