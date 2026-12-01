@@ -46,7 +46,7 @@ static unsigned collect_constraints(uint64_t actor, uint32_t bones, uint64_t cha
         if (!read64(joints + (uint64_t)i * 0xc0 + 0x08, &node) || !node) continue;
         if (!read64(node, &node_vt) || node_vt != main_base + 0x28a3ee0) continue;
         if (!read64(node + 0x08, &cns)) continue;
-        for (unsigned hop = 0; cns && hop < 64; ++hop) {
+        for (unsigned hop = 0; cns && hop < 256; ++hop) {
             uint64_t next = 0, cns_vt = 0, set_target = 0, cns_model = 0;
             if (!read64(cns + 0x60, &next)) break;
             int skip = (cns == chain);
@@ -54,8 +54,9 @@ static unsigned collect_constraints(uint64_t actor, uint32_t bones, uint64_t cha
             for (unsigned j = 0; !skip && j < count; ++j) if (out[j] == cns) skip = 1;
             if (!skip && read64(cns, &cns_vt) && cns_vt &&
                 read64(cns_vt + 0xf0, &set_target) && set_target == main_base + 0x1397ff0 &&
-                read64(cns + 0x80, &cns_model) && cns_model == actor && count < cap) {
-                out[count++] = cns;
+                read64(cns + 0x80, &cns_model) && cns_model == actor) {
+                if (count < cap) out[count++] = cns;
+                else LOG("[RED] RE6 costume: constraint buffer full (cap=%u)", cap);
             }
             cns = next;
         }
@@ -226,8 +227,8 @@ static void costume_update(uint64_t actor) {
     }
     // uModel::setModel frees actor+0x568 (cJoint[]) on bone-count changes (51 <-> 48)
     // without detaching cConstraints. Detach them while the old cJoint array is still live.
-    uint64_t saved_cns[64];
-    unsigned saved_cns_count = collect_constraints(actor, bones, chain, lookat_cns, saved_cns, 64);
+    static uint64_t saved_cns[512];
+    unsigned saved_cns_count = collect_constraints(actor, bones, chain, lookat_cns, saved_cns, 512);
     for (unsigned i = 0; i < saved_cns_count; ++i)
         call_cns_detach(saved_cns[i]);
     if (chain && ctc)
