@@ -30,6 +30,10 @@ Neither is a game-specific branch: both are the existing readers accepting one m
 
 ## PC mod portability (2026-12-01, partial validation)
 
+The versioned [mod toolkit guide](mod_port/README.md) covers the unified CLI, local configuration schema, pinned dependency sources, executable builds and independent texture validation. The three original recipe commands remain available. Game assets and generated outputs stay in the external game work directory.
+
+Toolkit verification on 2026-12-01: the unified entry point, vendored dependency subset and pinned reference encoder reproduced all 5 accepted Ada v4 and all 7 accepted white-dress v2 ARC files byte-for-byte. The repository C decoder matched 93 Ada mip levels and 819 dress mip levels across supported changed or newly included resources (the latter includes reused native textures, beyond the earlier 117 converted-mip check); 10 unsupported dress texture occurrences were listed separately. The retail comparison completed with 31 supported texture pairs. All 32 converter, toolkit and documentation tests passed. DirectXTex and the native verifier were also built from source. The source-built encoder produced small compression differences from the reference executable (maximum texture-channel mean absolute difference 0.00557/255 across these candidates); its outputs were not visually accepted. No new phone run or APK rebuild was needed for the byte-identical reference reproduction.
+
 The runtime bring-up above does not establish general PC mod compatibility. The recovered Ada replacement now has a converted model and textures validated in the opening Ada campaign on Turnip R8, with the owner's visual acceptance. Other costumes and full campaign progression remain separate checks. Start with existing MT Framework tools and references; RE Engine / Monster Hunter Rise resource conversion is a different pipeline.
 
 ### Measured inputs

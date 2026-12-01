@@ -22,6 +22,7 @@ import zlib
 MODEL = 0x58A15856
 TEXTURE = 0x241F5DEB
 BODY = r"data\chara\pl\pl0600\model\pl0600"
+MODEL_EDITOR_ROOT = Path(__file__).resolve().parents[1] / "dm/games/01002A000CD48000/mod_port/vendor/re6-model-editor"
 
 
 def tex_info(data):
@@ -311,7 +312,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pc-mod", type=Path, required=True, help="PC mod root containing nativePC")
     p.add_argument("--switch-romfs", type=Path, required=True)
-    p.add_argument("--model-editor", type=Path, required=True, help="Existing RE6 Model Editor source root")
+    p.add_argument("--model-editor", type=Path, default=MODEL_EDITOR_ROOT, help="Model Editor source root (default: pinned in-repository core)")
     p.add_argument("--out", type=Path, required=True, help="New, non-existing output directory")
     p.add_argument("--keep-pc-vectors", action="store_true", help="Diagnostic control: retain PC vector bytes")
     p.add_argument("--with-textures", action="store_true", help="Also port the three changed shirt textures per archive")

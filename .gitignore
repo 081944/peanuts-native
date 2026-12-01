@@ -13,6 +13,8 @@ dm/games/*/cb_extent.tsv
 /coverage.json
 # The packer environment scripts/bananative.command / .bat uses (a local path)
 /.bananative-env
+# Machine-specific RE6 mod toolkit paths; the schema/example is tracked.
+/.re6-mod.local*.json
 
 # Internal notes: kept in the private repository only
 /internal/

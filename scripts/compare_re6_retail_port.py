@@ -45,7 +45,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--pc-original", type=Path, required=True)
     p.add_argument("--switch-romfs", type=Path, required=True)
-    p.add_argument("--model-editor", type=Path, required=True)
+    p.add_argument("--model-editor", type=Path, default=port.MODEL_EDITOR_ROOT)
     p.add_argument("--texconv", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True, help="New, non-existing directory")
     p.add_argument("--archive", default="uPlTex0600_0.arc", choices=[f"uPlTex0600_{i}.arc" for i in range(3)])

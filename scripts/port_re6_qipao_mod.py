@@ -47,8 +47,9 @@ def merge_archive(original, updates, resource_names=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("pc-mod", "switch-romfs", "model-editor", "texconv", "out"):
+    for name in ("pc-mod", "switch-romfs", "texconv", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--model-editor", type=Path, default=port.MODEL_EDITOR_ROOT)
     args = parser.parse_args()
     if args.out.exists():
         parser.error("Output already exists; choose a new directory")
