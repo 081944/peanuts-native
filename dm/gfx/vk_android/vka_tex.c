@@ -570,6 +570,9 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     // 1D and 1D-array textures are one-row 2D / 2D-array images, as nvn_mtl.m makes them: the translator declares every such read as a 2D one (no Dim1D in any DKB module),
     // and Vulkan has no 2D view of a 1D image, so a 1D image read as unbound
     im->layers = is3d || tbuf ? 1 : t->L.layers ? t->L.layers : 1; im->levels = tbuf ? 1 : d->levels ? d->levels : 1; im->samples = d->samples > 1 ? (uint32_t)d->samples : 1;   // PEANUTS: tbuf (see above)
+    { uint32_t md = im->w > im->h ? im->w : im->h; if (im->depth > md) md = im->depth;
+      uint32_t ml = 1; while ((md >> ml) > 0) ml++;
+      if (im->levels > ml) { VRED_ONCE("texture serial %llu %ux%ux%u levels %u > max %u (format %#x target %d): clamping levels", (unsigned long long)t->serial, im->w, im->h, im->depth, im->levels, ml, d->format, d->target); im->levels = ml; } }
     if (base >= im->levels || is3d) base = 0;
     im->base = base; im->levels -= base; im->w = im->w >> base ? im->w >> base : 1; im->h = im->h >> base ? im->h >> base : 1;
     im->aspect = aspect_of(f->kind);
@@ -2123,7 +2126,7 @@ vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb) {   // PEANUTS: vka
     return im;
 }
 vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
-    if (!t || !t->serial || !vka_ok()) return NULL;
+    if (!t || !t->serial || t->magic != MAGIC('T', 'E', 'X', 0) || !vka_ok()) return NULL;
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
     if (e) {
@@ -3903,6 +3906,24 @@ int vka_tex_id_target(int id) {
     int t = id > 0 && te->t.serial ? (te->has_v && te->v.set_target ? te->v.target : te->t.d.target) : -1;
     pthread_mutex_unlock(&g_tmu);
     return t;
+}
+vka_img *vka_tex_id_draw_img(int id, VkCommandBuffer cb, unsigned *base_level, unsigned *base_layer) {
+    pthread_mutex_lock(&g_tmu);
+    treg_ent e = {0};
+    const treg_ent *te = treg_lookup(id);
+    int ok = id > 0 && te->t.serial && !treg_dead(id, te);
+    if (ok) e = *te;
+    pthread_mutex_unlock(&g_tmu);
+    if (!ok) return NULL;
+    if (base_level) *base_level = e.has_v && e.v.set_levels ? e.v.base_level : 0;
+    if (base_layer) *base_layer = e.has_v && e.v.set_layers ? e.v.min_layer : 0;
+    return vka_tex_get_src(&e.t, cb);
+}
+int vka_samp_id_linear(int id) {
+    pthread_mutex_lock(&g_tmu);
+    int lin = id > 0 && id < g_nsreg && (g_sreg[id].magf != 0 || (g_sreg[id].minf & 1) != 0);
+    pthread_mutex_unlock(&g_tmu);
+    return lin;
 }
 // A buffer texture (NVN_TEXTURE_TARGET_BUFFER, as the texture or its view names it) of texture ID id: its storage's guest address, its element count and its NVN format (the
 // view's when it sets one). 0 = not a live buffer texture (vka_tbuf.c, which binds them: images are not made of them, img_create_)
