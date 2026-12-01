@@ -120,6 +120,10 @@ HOST_BINDING = [
      'checked': 'Sword main a3b75bcd3311385a and Shield main a16802625e7826bf (1.3.2): the same offset in both',
      'why': "the game's own table of frame times by present interval (16666667, 33333334, 50000000 ... ns as 64-bit words), which a search for those values could find in any build",
      'blocked': 'one version of each game on hand'}),
+    ('k_locks', 'UE3 MaxSmoothedFrameRate', '', {'what': "UE3's GEngine->MaxSmoothedFrameRate behind a fixed global (A Hat in Time)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main 746f0d697eeee2dd (1.0.4), where the clamp at main+0x51bedc was disassembled',
+     'why': "UE3's frame smoother limit on GEngine; unlike UE4/UE5 it is not registered as a TAutoConsoleVariable, so a function fingerprint of the clamp could find it in any UE3 build",
+     'blocked': 'one UE3 game with this cap on hand'}),
     # PEANUTS end
     ('k_ue', '', 'feae83dc9e9fb34c77d0a62f1fa9ae9f', {'what': "UE3's GMalloc setup skipped, the host allocator in (hle_uemalloc.c)", 'now': 'build', 'goal': 'game', 'purpose': 'address space',
      'why': "UE3 inlines the allocator's constructor into the GMalloc setup and has its own vtable layout (25 slots, 32-bit sizes), so the Unreal 4/5 discovery does not apply"}),

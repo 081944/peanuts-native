@@ -102,6 +102,13 @@ static const lock_t k_locks[] = {
     // is 0) and, being an engine row, makes presentation follow the cap instead of the game's interval 2 (hle_nvn.c fps_present_cap)
     { "a3b75bcd3311385aeed67fbeeb79cbb7", "Game Freak frame time of interval 2", 0, 0x203eeb8, TICKS_U32, 1, 1000000000 },
     { "a16802625e7826bf83b6f9708e475b91", "Game Freak frame time of interval 2", 0, 0x203eeb8, TICKS_U32, 1, 1000000000 },
+    // PEANUTS: per-game lock row (A Hat in Time 1.0.4, UE3 MaxSmoothedFrameRate)
+    // A Hat in Time 1.0.4 (main 746f0d697eeee2dd5f0b80e300cea96f): Unreal Engine 3 GEngine->MaxSmoothedFrameRate,
+    // a float at [main+0x2265248]+0x71c (read at main+0x51bedc alongside MinSmoothedFrameRate at +0x720 to clamp
+    // 1.0f / delta). The game steps by real elapsed time and presents at interval 1; the Switch config sets
+    // MaxSmoothedFrameRate to 32 (30 + 2 headroom for UE3's sleep-based smoother). scale=2 writes 62 at target 60
+    // (matching UE3's PC default and FPSLocker-Warehouse) so the host's 60 Hz pacer sets the exact cadence.
+    { "746f0d697eeee2dd5f0b80e300cea96f", "UE3 MaxSmoothedFrameRate", 0x2265248, 0x71c, FPS_F32, 1, 2 },
     // PEANUTS end
     // Pokemon Brilliant Diamond 1.3.0: Unity's Application.targetFrameRate. Its icall registration (main+0xe34e60) resolves to main+0xdc8e70 -> +0x5fa640,
     // which stores w0 at main+0x4afc868; the getter at +0x5fa630 reads the same int32. The game sets 30 when entering the field; display pacing alone does not remove that cap.

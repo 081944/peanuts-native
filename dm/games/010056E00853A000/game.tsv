@@ -13,6 +13,7 @@ name	A Hat in Time
 ipa	AHatInTime.ipa
 app_category	public.app-category.action-games
 pad_layout	full
+fps_target	60
 
 # ---- Versions ----
 build	v262144	1.0.4	main=746f0d697eeee2dd5f0b80e300cea96f	subsdk0=8d073b25b9abda677e6967cef9ef6070	subsdk1=b2872a7bcc589969fb7afb8e372414e4	sdk=fe1fe692f483d980431794a2bc777727
