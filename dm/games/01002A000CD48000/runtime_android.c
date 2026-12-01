@@ -1,5 +1,5 @@
 // RE6's verified Ada lifecycle, main build 061d2a06cd700785e987c42ce2d72231.
-// Opt-in observation only: no costume request or model mutation is implemented yet.
+// Experimental same-skeleton model switching is opt-in and runs on the unit's game thread.
 #include "dm.h"
 #include <stdatomic.h>
 #include <sys/mman.h>
@@ -9,10 +9,144 @@ static uint64_t main_base;
 static _Atomic uint64_t active_actor;
 static _Atomic unsigned actor_generation;
 static unit_fn start_original, frame_original, destroy_original;
+static _Atomic int runtime_state, switch_status;
+static _Atomic uint64_t pending_request;
+static _Atomic int switch_enabled;
+static uint64_t cached_models[2], cached_materials[2], loading_model;
+static _Atomic char material_variant;
+static int loading_costume, current_costume = 1;
 extern uint32_t thr_cur_handle(void);
 
 static int read64(uint64_t at, uint64_t *value) { return !plat_mem_read(at, value, sizeof *value); }
 static int read32(uint64_t at, uint32_t *value) { return !plat_mem_read(at, value, sizeof *value); }
+
+static uint64_t resource_manager(void) {
+    uint64_t manager = 0;
+    read64(main_base + 0x2a5ff98, &manager);
+    return manager;
+}
+
+static void release_models(void) {
+    uint64_t manager = resource_manager(), vt = 0, release = 0;
+    if (manager && read64(manager, &vt) && read64(vt + 0x78, &release)) {
+        for (int i = 0; i < 2; ++i) if (cached_models[i])
+            ((void (*)(uint64_t, uint64_t))release)(manager, cached_models[i]);
+        for (int i = 0; i < 2; ++i) if (cached_materials[i])
+            ((void (*)(uint64_t, uint64_t))release)(manager, cached_materials[i]);
+    }
+    memset(cached_models, 0, sizeof cached_models);
+    memset(cached_materials, 0, sizeof cached_materials);
+    loading_model = 0;
+}
+
+// The UI publishes a generation-tagged request; only the actor's update consumes it.
+static int request_costume(int costume) {
+    if (!switch_enabled || !material_variant || atomic_load(&runtime_state) != 1 || costume < 1 || costume > 2 ||
+        !atomic_load_explicit(&active_actor, memory_order_acquire)) return 0;
+    uint64_t request = ((uint64_t)atomic_load(&actor_generation) << 32) | (unsigned)costume;
+    uint64_t empty = 0;
+    return atomic_compare_exchange_strong(&pending_request, &empty, request);
+}
+
+static void capture_material_variant(uint64_t actor) {
+    if (atomic_load(&material_variant)) return;
+    uint64_t material = 0;
+    uint32_t state = 0;
+    char path[64] = {0};
+    const char *prefix = "data\\chara\\pl\\pl0600\\model\\pl0600_";
+    // start() can return before the asynchronous material binding is installed.
+    // Retry on the actor's game-thread update; never infer a variant from the model.
+    if (!read32(actor + 0x14, &state) || (state & 7) != 2 ||
+        !read64(actor + 0x130, &material) || !material ||
+        plat_mem_read(material + 12, path, sizeof path - 1)) return;
+    if (strncmp(path, prefix, strlen(prefix)) ||
+        path[strlen(prefix)] < '0' || path[strlen(prefix)] > '9' ||
+        path[strlen(prefix) + 1] != 0) return;
+    atomic_store(&material_variant, path[strlen(prefix)]);
+    atomic_store(&switch_status, 1);
+    LOG("RE6 costume: original material ready path=%s thread=%x", path, thr_cur_handle());
+}
+
+static void costume_update(uint64_t actor) {
+    capture_material_variant(actor);
+    uint64_t request = atomic_exchange(&pending_request, 0);
+    if (request && (request >> 32) == atomic_load(&actor_generation)) {
+        int target = (unsigned)request;
+        if (loading_model) return;
+        if (target == current_costume) { atomic_store(&switch_status, target); return; }
+        if (target < 1 || target > 2) return;
+        loading_costume = target;
+        if (!cached_models[target - 1] || !cached_materials[target - 1]) {
+            uint64_t manager = resource_manager(), vt = 0, load = 0;
+            if (!manager || !read64(manager, &vt) || !read64(vt + 0x60, &load)) {
+                atomic_store(&switch_status, -1); return;
+            }
+            const char *path = target == 1 ? "data\\chara\\pl\\pl0600\\model\\pl0600" :
+                                            "data\\chara\\pl\\pl06a0\\model\\pl0600";
+            if (!cached_models[target - 1])
+                cached_models[target - 1] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
+                    manager, main_base + 0x2a5c868, path, 1);
+            char material_path[80];
+            snprintf(material_path, sizeof material_path, "%s_%c", path, material_variant);
+            if (!cached_materials[target - 1])
+                cached_materials[target - 1] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
+                    manager, main_base + 0x2a5c718, material_path, 1);
+            LOG("RE6 costume: requested model %d resource=%#llx thread=%x", target,
+                (unsigned long long)cached_models[target - 1], thr_cur_handle());
+            LOG("RE6 costume: requested material %d resource=%#llx path=%s", target,
+                (unsigned long long)cached_materials[target - 1], material_path);
+        }
+        loading_model = cached_models[target - 1];
+        if (!cached_materials[target - 1]) loading_model = 0;
+        atomic_store(&switch_status, loading_model ? 10 + target : -1);
+    }
+    if (!loading_model) return;
+    uint32_t flags = 0;
+    if (!read32(loading_model + 0x54, &flags)) { loading_model = 0; atomic_store(&switch_status, -1); return; }
+    if ((flags & 0x11) != 1) return; // Keep the retained request while the engine's loader works.
+    uint64_t material = cached_materials[loading_costume - 1];
+    if (!material || !read32(material + 0x54, &flags)) {
+        loading_model = 0; atomic_store(&switch_status, -1); return;
+    }
+    if ((flags & 0x11) != 1) return;
+    uint32_t bones = 0, target_bones = 0, state = 0;
+    uint64_t current = 0, current_bones = 0, new_bones = 0;
+    uint8_t before[2048], after[2048];
+    if (!read32(actor + 0x14, &state) || (state & 7) != 2 ||
+        !read64(actor + 0x120, &current) || !current ||
+        !read32(actor + 0x560, &bones) || !read32(loading_model + 0x78, &target_bones) ||
+        bones != 51 || target_bones != bones ||
+        !read64(current + 0x70, &current_bones) || !read64(loading_model + 0x70, &new_bones) ||
+        !current_bones || !new_bones ||
+        plat_mem_read(current_bones, before, bones * 24) ||
+        plat_mem_read(new_bones, after, bones * 24) || memcmp(before, after, bones * 24)) {
+        LOG("[RED] RE6 costume: model/skeleton compatibility gate refused the switch");
+        loading_model = 0; atomic_store(&switch_status, -2); return;
+    }
+    uint8_t position[16], final_position[16];
+    if (plat_mem_read(actor + 0x50, position, sizeof position)) {
+        loading_model = 0; atomic_store(&switch_status, -2); return;
+    }
+    uint64_t target = loading_model;
+    loading_model = 0;
+    ((void (*)(uint64_t, uint64_t))(main_base + 0x49bca0))(actor, target);
+    // uModel retains an explicit rMaterial override at +0x130. setModel alone
+    // rebuilds its slots from that old override, leaving retail clothes on new geometry.
+    // The engine setter releases/retains the override and rebuilds the material slots.
+    ((void (*)(uint64_t, uint64_t))(main_base + 0x124d3c0))(actor, material);
+    uint64_t installed = 0, installed_material = 0;
+    read64(actor + 0x120, &installed);
+    read64(actor + 0x130, &installed_material);
+    int same_position = !plat_mem_read(actor + 0x50, final_position, sizeof final_position) &&
+                        !memcmp(position, final_position, sizeof position);
+    if (installed != target || installed_material != material || !same_position) {
+        LOG("[RED] RE6 costume: post-set model/transform check failed");
+        atomic_store(&switch_status, -3); return;
+    }
+    current_costume = loading_costume;
+    atomic_store(&switch_status, current_costume);
+    LOG("RE6 costume: model and material %d installed on thread=%x; actor and transform retained", current_costume, thr_cur_handle());
+}
 
 static void describe_actor(const char *event, uint64_t actor) {
     uint64_t vt = 0, model = 0, chain = 0;
@@ -36,6 +170,13 @@ static void describe_actor(const char *event, uint64_t actor) {
 
 static uint64_t ada_start(uint64_t actor) {
     uint64_t result = start_original(actor);
+    if (switch_enabled) {
+        release_models();
+        atomic_store(&material_variant, 0);
+        current_costume = 1;
+        atomic_store(&pending_request, 0);
+        atomic_store(&switch_status, -4);
+    }
     atomic_fetch_add(&actor_generation, 1);
     atomic_store_explicit(&active_actor, actor, memory_order_release);
     describe_actor("started", actor);
@@ -51,20 +192,30 @@ static uint64_t ada_frame(uint64_t actor) {
         generation != atomic_exchange(&logged_generation, generation)) {
         describe_actor("first update", actor);
     }
+    if (switch_enabled && actor == atomic_load_explicit(&active_actor, memory_order_acquire))
+        costume_update(actor);
     return result;
 }
 
 static uint64_t ada_destroy(uint64_t actor) {
     uint64_t expected = actor;
-    atomic_compare_exchange_strong_explicit(&active_actor, &expected, 0,
-                                          memory_order_acq_rel, memory_order_acquire);
+    if (atomic_compare_exchange_strong_explicit(&active_actor, &expected, 0,
+                                              memory_order_acq_rel, memory_order_acquire) && switch_enabled) {
+        atomic_store(&pending_request, 0);
+        atomic_store(&switch_status, 0);
+        release_models();
+    }
     describe_actor("destroying", actor);
     return destroy_original(actor);
 }
 
 void dm_game_loaded(void) {
     const char *mode = getenv("DM_RE6_LIFECYCLE");
-    if (!mode || strcmp(mode, "observe")) return;
+    if (!mode || (strcmp(mode, "observe") && strcmp(mode, "switch-test"))) {
+        atomic_store(&runtime_state, 2); return;
+    }
+    atomic_store(&runtime_state, 3);
+    switch_enabled = !strcmp(mode, "switch-test");
     module_t *main = NULL;
     for (int i = 0; i < g_nmod; ++i) if (!strcmp(g_mod[i].name, "main")) main = &g_mod[i];
     if (!main || strcmp(main->build_id, "061d2a06cd700785e987c42ce2d72231")) {
@@ -85,7 +236,8 @@ void dm_game_loaded(void) {
         }
     }
     const struct { uint64_t offset; uint32_t word; } entries[] = {
-        {0xbcbd70, 0xd10203ff}, {0x44cc50, 0xd10283ff}, {0xb4bad0, 0xa9be4ff4}
+        {0xbcbd70, 0xd10203ff}, {0x44cc50, 0xd10283ff}, {0xb4bad0, 0xa9be4ff4},
+        {0x49bca0, 0xa9be4ff4}, {0x124d3c0, 0xa9bd57f6}
     };
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
         uint32_t word = 0;
@@ -120,5 +272,19 @@ void dm_game_loaded(void) {
         LOG("[RED] RE6 lifecycle: page protection failed; original slots restored");
         return;
     }
-    LOG("RE6 lifecycle: original Ada observers installed; live costume switching unavailable");
+    atomic_store(&runtime_state, switch_enabled ? 1 : 2);
+    LOG("RE6 lifecycle: original Ada hooks installed; experimental model switching %s", switch_enabled ? "enabled" : "disabled");
 }
+
+#if defined(__ANDROID__)
+#include <jni.h>
+JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_backendState(JNIEnv *env, jclass cls) {
+    return atomic_load(&runtime_state);
+}
+JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_costumeStatus(JNIEnv *env, jclass cls) {
+    return atomic_load(&switch_status);
+}
+JNIEXPORT jboolean JNICALL Java_dev_peanuts_re6_AdaCostumes_requestCostume(JNIEnv *env, jclass cls, jint costume) {
+    return request_costume(costume) ? JNI_TRUE : JNI_FALSE;
+}
+#endif

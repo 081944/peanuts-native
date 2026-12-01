@@ -9,6 +9,12 @@ static int open_fail, restore_fail, protects, descriptions;
 static const char *mode;
 static uint64_t actor_arg;
 static unsigned calls;
+static uint64_t released[4];
+static unsigned release_calls;
+static void release_resource(uint64_t manager, uint64_t resource) {
+    assert(manager && release_calls < 4);
+    released[release_calls++] = resource;
+}
 const char *mock_getenv(const char *name) { return mode; }
 int plat_mem_read(uint64_t at, void *out, size_t size) { memcpy(out, (void *)at, size); return 0; }
 int plat_mem_region(uint64_t at, uint64_t *start, uint64_t *size, int *prot) {
@@ -28,7 +34,7 @@ static uint64_t original(uint64_t actor) { actor_arg = actor; calls++; return 0x
 static uint64_t *slot(unsigned off) { return (uint64_t *)(module.base + 0x26a77c8 + off); }
 
 static void reset(void) {
-    memset(module.base, 0, 0x2700000);
+    memset(module.base, 0, 0x2b00000);
     strcpy(module.build_id, "061d2a06cd700785e987c42ce2d72231");
     *slot(0x30) = (uint64_t)module.base + 0xbcbd70;
     *slot(0x48) = (uint64_t)module.base + 0x44cc50;
@@ -36,12 +42,14 @@ static void reset(void) {
     *(uint32_t *)(module.base + 0xbcbd70) = 0xd10203ff;
     *(uint32_t *)(module.base + 0x44cc50) = 0xd10283ff;
     *(uint32_t *)(module.base + 0xb4bad0) = 0xa9be4ff4;
+    *(uint32_t *)(module.base + 0x49bca0) = 0xa9be4ff4;
+    *(uint32_t *)(module.base + 0x124d3c0) = 0xa9bd57f6;
     protects = open_fail = restore_fail = descriptions = calls = 0;
     mode = "observe";
 }
 
 int main(void) {
-    module.base = calloc(1, 0x2700000);
+    module.base = calloc(1, 0x2b00000);
     assert(module.base); strcpy(module.name, "main");
     reset(); mode = NULL; dm_game_loaded(); assert(protects == 0);
     reset(); mode = "switch"; dm_game_loaded(); assert(protects == 0);
@@ -68,8 +76,55 @@ int main(void) {
     assert(ada_frame((uint64_t)actor) == 0x12345678);
     assert(descriptions == before + 1 && calls == 2);
     ada_frame((uint64_t)actor); assert(descriptions == before + 1 && calls == 3);
+    assert(!request_costume(2)); // Observation mode cannot request a change.
+    switch_enabled = 1;
+    atomic_store(&runtime_state, 1);
+    uint8_t original_material[128] = {0};
+    strcpy((char *)original_material + 12, "data\\chara\\pl\\pl0600\\model\\pl0600_0");
+    ada_start((uint64_t)actor);
+    assert(atomic_load(&switch_status) == -4 && !request_costume(2));
+    costume_update((uint64_t)actor);
+    assert(!atomic_load(&material_variant)); // start and early updates can precede material binding.
+    *(uint32_t *)(actor + 0x14) = 2;
+    *(uint64_t *)(actor + 0x130) = (uint64_t)original_material;
+    costume_update((uint64_t)actor);
+    assert(atomic_load(&material_variant) == '0' && atomic_load(&switch_status) == 1);
+    assert(!request_costume(3)); // The incompatible dress has no executable request.
+    assert(request_costume(1));
+    assert(!request_costume(2)); // A pending request is never overwritten by another click.
+    costume_update((uint64_t)actor);
+    assert(atomic_load(&switch_status) == 1 && !atomic_load(&pending_request));
+    atomic_store(&pending_request, ((uint64_t)(atomic_load(&actor_generation) - 1) << 32) | 2);
+    costume_update((uint64_t)actor); assert(!loading_model); // Discard the previous actor's request.
+    uint8_t model[256] = {0}, other_model[256] = {0}, other_material[256] = {0};
+    *(uint64_t *)(actor + 0x120) = (uint64_t)model;
+    *(uint32_t *)(actor + 0x560) = 51;
+    *(uint32_t *)(actor + 0x14) = 2;
+    *(uint32_t *)(other_model + 0x54) = 1;
+    *(uint32_t *)(other_model + 0x78) = 48;
+    cached_models[1] = (uint64_t)other_model;
+    cached_materials[1] = (uint64_t)other_material;
+    assert(request_costume(2)); costume_update((uint64_t)actor);
+    assert(loading_model && atomic_load(&switch_status) == 12);
+    assert(*(uint64_t *)(actor + 0x120) == (uint64_t)model); // Never install geometry before its material is ready.
+    *(uint32_t *)(other_material + 0x54) = 1;
+    costume_update((uint64_t)actor);
+    assert(atomic_load(&switch_status) == -2 && !loading_model);
+    assert(*(uint64_t *)(actor + 0x120) == (uint64_t)model);
+    uint64_t manager_vtable[16] = {0}, manager = (uint64_t)manager_vtable;
+    manager_vtable[0x78 / 8] = (uint64_t)release_resource;
+    *(uint64_t *)(module.base + 0x2a5ff98) = (uint64_t)&manager;
+    cached_models[0] = (uint64_t)model;
+    cached_materials[0] = (uint64_t)original_material;
+    assert(request_costume(1));
     assert(ada_destroy((uint64_t)actor) == 0x12345678);
-    assert(calls == 4 && atomic_load(&active_actor) == 0);
+    assert(calls == 5 && atomic_load(&active_actor) == 0);
+    assert(release_calls == 4);
+    assert(released[0] == (uint64_t)model && released[1] == (uint64_t)other_model);
+    assert(released[2] == (uint64_t)original_material && released[3] == (uint64_t)other_material);
+    assert(!cached_models[0] && !cached_models[1] && !cached_materials[0] && !cached_materials[1]);
+    assert(!atomic_load(&pending_request) && atomic_load(&switch_status) == 0);
+    assert(!request_costume(2)); // Destruction invalidates UI requests as well as retained resources.
     free(actor); free(module.base);
     puts("RE6 lifecycle gates, rollback, forwarding and invalidation passed");
     return 0;

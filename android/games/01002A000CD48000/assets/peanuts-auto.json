@@ -4,5 +4,7 @@
   "save": "/sdcard/Games/ResidentEvil6/save",
   "run": true,
   "skip_driver_prompt": true,
-  "companion": ""
+  "companion": "",
+  "title_id": "01002A000CD48000",
+  "native_companion": "dev.peanuts.re6.AdaCostumes"
 }

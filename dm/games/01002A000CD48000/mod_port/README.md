@@ -2,7 +2,7 @@
 
 This directory versions the dependency lock, configuration format and the exact Model Editor core used by the Ada converters. User commands stay in `scripts/`. Game resources, generated overlays, executable tools, virtual environments and build trees stay in the external game work directory.
 
-The supported recipes are the measured `RE6NudeADABak` and `QiPaoBai` replacements for RE6 update 131072. This is not a general PC-mod converter. Live costume switching is not implemented. Conversion findings and device acceptance are in the [game note](../README.md#pc-mod-portability-2026-12-01-partial-validation).
+The supported recipes are the measured `RE6NudeADABak` and `QiPaoBai` replacements for RE6 update 131072. This is not a general PC-mod converter. The dedicated diagnostic host also supports experimentally validated live switching between Original and Ada replacement. Conversion findings and device acceptance are in the [game note](../README.md#pc-mod-portability-2026-12-01-partial-validation).
 
 ## Tracked layout
 
@@ -13,6 +13,7 @@ The supported recipes are the measured `RE6NudeADABak` and `QiPaoBai` replacemen
 | `scripts/port_re6_qipao_mod.py` | White dress recipe; standalone CLI retained |
 | `scripts/compare_re6_retail_port.py` | PC retail conversion compared with Switch retail resources |
 | `scripts/validate_re6_mod.py` | Independent repository C decoder checks for generated texture mips |
+| `scripts/prepare_re6_runtime_assets.py` | Separate resource namespaces for the experimental live switcher |
 | `dm/games/01002A000CD48000/mod_port/config.example.json` | Version 1 portable path configuration |
 | `dm/games/01002A000CD48000/mod_port/dependencies.lock.json` | Upstream revisions, source hashes, reference encoder hash and vendored file hashes |
 | `dm/games/01002A000CD48000/mod_port/requirements.txt` | Validated Python dependency versions |
@@ -115,6 +116,22 @@ The packager checks the exact five/seven archive sets against their conversion r
 Build the dedicated signed release with `python -X utf8 scripts/build_re6_release.py`. Set `JAVA_HOME` and `ANDROID_HOME` for the local Android toolchain. The ignored `.local/signing/release.json` supplies `store_file`, `key_alias` and `store_password`; a relative keystore path resolves beside that config. Signing credentials go to Gradle through environment variables. The wrapper runs `assembleRelease` and `lintRelease`, then copies the APK into the ignored `android/games/01002A000CD48000/out/re6.apk`. It uses package `dev.nxnative.android.re6`, label `Resident Evil 6`, the generic native host and the existing mod runtime. Use `--version` and `--version-code` for subsequent releases; keep the existing release keystore for updates. Never commit the signing config, keystore or APK.
 
 Focused library verification: `python -X utf8 -m unittest dm.tools.tests.test_re6_mod_library`.
+
+### Experimental runtime resources
+
+`scripts/prepare_re6_runtime_assets.py --ada-output <accepted-ada-output> --qipao-output <accepted-qipao-output> --out <new-external-directory>` exports campaign character resources into separate `pl06a0` and `pl06b0` folder namespaces. It verifies the accepted archive hashes, refuses conflicting resources and existing output, retains spelling, and changes only equal-length character-folder references inside MRL payloads. Every aliased material texture must be present in the export. Models, texture payloads and chain data remain byte-identical to their accepted input entries. Shared references outside the character folder continue to use retail resources.
+
+This writes an enabled file-only MOD containing new resource identities; it does not replace retail paths or choose a starting costume. Copy the export into `mods/runtime-costumes/` beneath the portable game folder. `runtime-assets.json` records output hashes and leaves `device_verified` false: exporting a new set cannot certify its device behaviour. The compiled companion and game-owned hook are enabled only in the per-title diagnostic host with `DM_RE6_LIFECYCLE=switch-test`. Build that host with `-PnxGames=01002A000CD48000 -PnxGenericHost=false`; the generic formal-release host does not compile the hook. `observe` enables tracing only, and an unset switch disables both tracing and switching.
+
+On 2026-12-01 the owner confirmed successful live switching in Ada campaign gameplay on Turnip R8. Logs recorded eight completed changes, four in each direction including cached-resource reuse, with both model and material installed on the game thread and actor/transform checks passing. The lower screen waits for the original material binding before enabling Original and Ada replacement. Requests carry an actor generation; loaded resources are retained through the engine resource manager and released when the tracked actor is destroyed. Build ID, original hook targets, setter entries and matching 51-bone metadata are checked before guest changes.
+
+This remains a diagnostic feature. White dress resources are exported but its 48-bone model is refused by the live switcher. Damage material transitions, cutscenes, LOD changes, multiple Ada instances and destruction after switching still require device coverage. The formal release defaults to original clothing and its archive-library catalog keeps `live_switch_available: false` because that package has no live-switch backend.
+
+Focused runtime verification:
+
+```powershell
+python -X utf8 -m unittest dm.tools.tests.test_re6_lifecycle dm.tools.tests.test_re6_runtime_assets dm.tools.tests.test_env_switches dm.tools.tests.test_docs
+```
 
 ## Dependency maintenance and licenses
 
