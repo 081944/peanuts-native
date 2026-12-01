@@ -28,9 +28,9 @@ Neither is a game-specific branch: both are the existing readers accepting one m
 - **Resolved, 2026-11-30:** immediate exit while loading `system\\app_shader\\AppShaderPackage`, followed by the SDK's `Break` at `sdk+0x371744`. The file was NXZR-compressed but the host returned the stored bytes with decompression disabled by default. See [NXZR files exposed as compressed bytes](../../../docs/reference/packing.md#nxzr-files-exposed-as-compressed-bytes). Updated test APKs reached the frame loop on Thor with Turnip R8, the 80,274-shader library and NXZR decoding enabled by default. A session using the game's own `save` directory ran over 11,000 frames around 60 fps without an unexpected error group. Existing save data was preserved.
 - **Resolved default, 2026-11-30:** adaptive GPU control existed but was disabled by default. See [Fixed GPU floor by default](../../../docs/reference/frame-rate.md#fixed-gpu-floor-by-default-android). A fresh APK session with no adaptive environment override logged the auto controller, a released floor and 220 MHz at 59.9 fps in a light scene. Earlier live comparisons also observed 348 and 550 MHz. These are scene-dependent clock observations; charging and changing scenes prevent a quantified power-saving claim.
 
-## PC mod portability investigation (2026-12-01, open)
+## PC mod portability (2026-12-01, partial validation)
 
-The runtime bring-up above does not establish PC mod compatibility. No converted mod has been validated in game in this investigation. Start with existing MT Framework tools and references; RE Engine / Monster Hunter Rise resource conversion is a different pipeline.
+The runtime bring-up above does not establish general PC mod compatibility. The recovered Ada replacement now has a converted model and textures validated in the opening Ada campaign on Turnip R8, with the owner's visual acceptance. Other costumes and full campaign progression remain separate checks. Start with existing MT Framework tools and references; RE Engine / Monster Hunter Rise resource conversion is a different pipeline.
 
 ### Measured inputs
 
@@ -75,7 +75,35 @@ Sources were fetched and inspected on 2026-12-01; support claims below are scope
 5. Port `QiPaoBai` after the simpler path passes. It adds 30 entries to each sampled texture archive and changes material references and chain physics; resolve new textures, MRL 33-to-36 compatibility, skeleton/weights and CTC dependencies explicitly. Do not replace the target's material library or physics wholesale without validation.
 6. Package only validated deltas through the runtime's existing mod mechanism after checking its overlay rules. Also maintain a standard Switch RomFS layout when targeting a real Switch. Test menu and campaign copies of Ada, head/hands, cutscenes, LOD changes and costumes; use the test APK, copied saves, both system and Turnip drivers, then force-stop it.
 
-The attached Android device was `unauthorized` during this investigation, so no device run or mod-installation claim is made. The milestone is one verified texture and one verified mesh in game before attempting the entire costume or batch scenario replacement.
+The device was initially unauthorized; after authorization, the previous test overlay and evidence were recovered. The following results supersede that initial device limitation.
+
+### Ada conversion and retail control experiment
+
+`scripts/port_re6_ada_mod.py` ports the measured `RE6NudeADABak` deltas: one body model in each of two character archives, and three textures in each of three texture archives. It retains original Switch skeleton data, material names, unrelated archive entries, target texture dimensions and mip storage. It imports the external RE6 Model Editor core at commit `7d8add95b7cd583be1c88280b91552b4302ecc25` for MOD parsing and vertex layout definitions, and uses Microsoft's DirectXTex `texconv` for BC encoding. No external source or game data is vendored.
+
+- **Resolved black surface:** the recovered conversion had converted the MOD's offsets and material names but retained PC biased UNORM8 normal/tangent bytes. The Switch declarations use signed normalized bytes. Converting those fields made the replacement model shade visibly; it did not by itself establish correct material colour.
+- **Resolved colour encoding:** the Switch base map stores `Cr, opacity, Cb, luma` in BC3 RGBA. Ordinary PC RGB cannot be written directly. The Switch fragment shader subtracts `0.482353` (123/255) from both chroma components, rather than the JPEG centre of 128/255. This was checked in original shader `09e4bd7268a1723e` (`ps_nativenxx64.bin#28055`, GameStage package) and found in 1,286 of a 1,600-fragment-shader sample. TEX's BC storage format alone does not describe these shader channel semantics.
+- **Resolved encoder transform:** asking `texconv` for BC3 sRGB output gamma-encoded the packed chroma channels again: an early candidate's channel error was about 48/60 out of 255. Encode raw `BC3_UNORM`, retain the original TEX header, and use `-sepalpha` so luma in alpha cannot premultiply chroma during resizing/mip generation.
+- **Normal/mask maps:** PC DXT5nm alpha/green become Switch BC5 red/green; original pairs identify green as the BC4 mask source. Original Switch MRLs stay in place.
+
+At the owner's suggestion, `scripts/compare_re6_retail_port.py` sends original PC resources through those same conversion functions and compares the decoded results with original Switch resources. This distinguishes conversion errors from intentional MOD changes. In texture archive `_0`, 31 textures were compared and four unsupported formats were reported rather than guessed. With the correct chroma centre, the original face base map's raw RGBA mean absolute errors are approximately `1.26, 0, 0.99, 1.01` out of 255; the shirt's are `1.08, 0, 1.22, 0.54`; hand chroma errors are below 0.02. Before correcting the centre, face chroma errors were about 5.9/5.4. Compression and differing mip generation prevent a byte-equality expectation. The skeleton and material-name sections of the converted original body match the Switch template exactly; groups, geometry ordering, mesh metadata and indices are not byte-identical and are not claimed to be.
+
+The fourth candidate's nine changed textures (93 mip levels) were also decoded with the repository's independent C `nvn_tex.c` / `nvn_deswizzle.c`: every offset and linear mip matched the Python writer. Unit coverage is `python -m unittest discover -s dm/tools/tests -p test_re6_mod_port.py`; nine tests cover ARC preservation/error cases, GOB addressing, and independent packed-colour inverse checks.
+
+Example commands (Python requires NumPy and Pillow; the editor source and `texconv` are external inputs):
+
+```sh
+python scripts/compare_re6_retail_port.py --pc-original "$PC_ORIGINAL" --switch-romfs "$SWITCH_ROMFS" --model-editor "$EDITOR_SOURCE" --texconv "$TEXCONV" --out "$NEW_CONTROL_OUTPUT"
+python scripts/port_re6_ada_mod.py --pc-mod "$PC_MOD" --switch-romfs "$SWITCH_ROMFS" --model-editor "$EDITOR_SOURCE" --with-textures --pc-original "$PC_ORIGINAL" --texconv "$TEXCONV" --out "$NEW_MOD_OUTPUT"
+```
+
+Both commands require a new output directory and write hashes and measurements to `report.json`. A conversion report's `device_verified: false` is intentional: offline conversion does not certify a device run. Device evidence is recorded separately. The output is a standard `romfs/nativeNXx64/arc/NX/` overlay, not a complete game or a claim of testing on physical Switch hardware. Sampled PC `sa/DX9/S*.arc` files each held an `rShaderPackage`, not scenario geometry; PC DX9 shader packages were not copied to the NVN game.
+
+### Device validation scope
+
+The owner authorized the separate debug application ID `dev.nxnative.android.re6modtest` because this computer's debug certificate cannot update the installed canonical test APK. The canonical and dedicated apps were retained; every candidate used a separate copied save. The recovered canonical environment file was restored. The accepted fourth candidate was checked in the Ada menu and controllable submarine opening with Turnip R8; the owner walked and examined it and accepted its appearance. Earlier candidates were rejected for black, purple or pink surfaces. The final run used the unchanged host and shader library. System-driver testing was explicitly skipped at the owner's request. Full campaign, cutscene/LOD/costume coverage and physical Switch deployment remain unverified.
+
+The isolated debug APK was built successfully with `assembleDebug`, `-PnxGames=01002A000CD48000`, `-PnxGenericHost=true`, `-PnxPackEngine=fake`, and `-PnxApp=re6modtest`. This source revision's generic debug resource set needs an ignored build-local init script that adds `src/peanuts/res` to the **debug** resources for `ic_close`; adding it to main instead duplicates resources. This is a local build recipe, not a shared launcher fix or a release APK validation. Android lint was not run for this test APK.
 
 ## Open
 
