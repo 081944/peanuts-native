@@ -149,26 +149,70 @@ The later FPS/profile/docs check ran 35 tests: 33 passed and the two C fixture t
 start because `cc` is unavailable. The Android host and APK rebuild succeeded, and the plan's
 selection and presentation mode were verified on the phone.
 
-## MOD integration after baseline gameplay
+## MOD integration
 
-The user's earlier NX2Android reference has two separate components:
+The user's earlier NX2Android reference supplies two components, now integrated:
 
 - CPK resource handling: answer hints under `SC/`, character models under `BASE/`, and retention of
-  the vanilla opening movie in `PATCH1.CPK`. Archive precedence and original resources need verification.
+  the vanilla opening movie in `PATCH1.CPK`.
 - A native costume extension hooks `ParseItemTbl` at `main+0x89ff30`, expands the 286-entry outfit
   table to 406 entries, maps model slots starting at 177, and replaces item name/count dispatch.
-  Review the complete reader/writer and inventory bounds before porting. Original and DLC outfits and
-  the user's save must retain their meaning. Do not import unrelated startup/network skips.
+  Virtual counts expose only the 37 mapped outfits; setters ignore expanded indices to preserve
+  the original save inventory bounds. Original and DLC item dispatch remains unchanged.
 
 Every fixed address requires the exact registered main build and expected original instructions.
-An absent or different build must reject hooks. The reference's permissive empty-build check is
-not suitable for this port. No costume hook is enabled during baseline bring-up.
+An absent or different build rejects hooks. `runtime_android.c` runs after relocation and before
+guest startup; the dedicated APK selects the compiled game host (`generic_host: false`).
+It checks both entry prologues and all four relocated dispatch targets before writing any hook.
 
 Static inspection of the freshly extracted main confirms that `ParseItemTbl` starts with the
 position-independent words `a9bd7bfd f9000bf5 910003fd a9024ff4`. The item dispatch slots are zero
 in the on-disk image and require relocation before validating their targets. The reference also
-patches a generic BMD bounds branch and skips the network prompt; those changes need separate
-justification and must not be copied as part of the costume hook by default.
+patches a generic BMD bounds branch and skips the network prompt; neither change is imported.
+
+The message-renderer hook at `main+0xee41e0` remaps expanded outfit descriptions to their cloned
+template at indices 96..105, only for the dress-help bank. The game registers `datDressHelp.bmd`
+as help slot 11 at `0x98515c..0x985164`; its runtime bank ID is at `0x1ded134 + 11*4`.
+Other message banks keep their original bounds behavior. `costumes.inc` supplies the same model
+mapping to native hooks and the resource builder.
+
+```sh
+python scripts/build_p5r_mod.py --source-cpk <original-mod>/PATCH1.CPK \
+  --vanilla-cpk <dump>/updates/65536/RomFS/CPK/PATCH1.CPK --out <work>/mods/p5r-expanded
+```
+
+The builder verifies every output member: 37 remapped models in slots 177..186, four unchanged
+NPC/overworld models, 353 `SC/` answer hints, and original `PATCH1/MOVIE/MOV000.USM` (395 members).
+It refuses unreviewed paths and existing output folders. `TocSize` includes the 16-byte TOC
+chunk header: omitting it caused CRI `GET_TOC` heap errors and a startup crash even though the
+development reader could round-trip the archive. A regression assertion covers this field.
+
+Install the generated folder at `<game>/mods/p5r-expanded/`. Its `mod.json` enables a file MOD at
+order 0; the existing manager supplies its `romfs/` in `DM_ROMFS_OVERLAY`. The `.p5r-costumes-v1`
+marker records the executable build and archive SHA-256. The native hook checks the selected
+highest-priority replacement archive against this marker before activation.
+Restart the game after changing MOD selection. `DM_P5R_COSTUMES=0` explicitly disables hooks.
+
+If the raw update archive already contains older mods, preserve it and enable a separate
+`p5r-original` file MOD at order 1000 with the pristine update at `romfs/CPK/PATCH1.CPK`.
+It provides original resources when the expanded MOD is disabled. Remove diagnostic overlay
+overrides so the MOD manager controls precedence. Equipped outfit IDs can persist in saves:
+equip original outfits before disabling this MOD.
+
+On 2026-12-01 a copied-save run on Turnip R8 confirmed hook installation and expansion from
+286 to 406 entries. Slot 12 loaded into the palace safe room. The equipment list retained
+original/DLC entries and displayed Joker's `MOD 1 (155)` and `MOD 2 (175)` at count one.
+Equipping MOD 2 loaded its new model and returned to gameplay without a crash; the user confirmed
+success. The process was stopped and original save selection restored. All 37 models, answer-hint
+scenes, saving/reloading an expanded equipped ID and the disabled-MOD fallback remain unchecked.
+
+The initial dedicated application release is 1.0.0. Build its signed APK with
+`python scripts/build_game_apk.py --game 01004B10157F2000 --release`, using the project-local
+[release signing configuration](../../../android/SIGNING.md). It uses the same portable game,
+pack and original save directories as the development APK. The release certificate differs
+from Android's debug certificate, so it cannot replace an installed debug APK directly.
+Release artifacts were checked for their signature, disabled debugging, application version,
+ZIP layout and platform API references; gameplay verification used the debug package above.
 
 ## Secondary display after MOD validation
 
@@ -191,5 +235,5 @@ state, with exact build gating and no writes from the map reader.
 
 - Validate later Chinese dialogue, gameplay, audio, input and actual load/save on Turnip.
 - Measure 60 FPS timing and performance in gameplay, including fades and scene transitions.
-- Integrate and validate the costume hooks and CPK mods, then the secondary-screen companion.
+- Validate remaining costume models, answer-hint scenes and MOD disable/reload cases; then port the secondary-screen companion.
 - Validate 720p rendering and its performance on Turnip; Fill remains outside the baseline.

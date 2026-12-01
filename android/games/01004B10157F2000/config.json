@@ -5,5 +5,7 @@
   "pack": "/sdcard/Games/Persona5Royal/android-pack",
   "save": "/sdcard/Games/Persona5Royal/save",
   "pack_engine": "fake",
+  "generic_host": false,
+  "version": "1.0.0",
   "icon": "ic_p5r"
 }
