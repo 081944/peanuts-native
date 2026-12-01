@@ -1,0 +1,36 @@
+# Game profile of Outer Wilds (Switch, update 1.1.15.1027 = v327680).
+# Format: see dm/games/README.md
+# Mobius Digital / Annapurna Interactive. Unity 2019.4.40f1 (IL2CPP) with FMOD, SDK 14.3.0, NVN.
+# Modules: main + subsdk0 (NintendoSDK_movie) + sdk (nnSdk-14_3_0).
+
+# ---- Identity ----
+title_id	01003DC0144B6000
+program_id	01003DC0144B6000
+
+# ---- App ----
+name	Outer Wilds
+ipa	OuterWilds.ipa
+app_category	public.app-category.adventure-games
+pad_layout	full
+
+# ---- Versions ----
+build	v327680	1.1.15.1027	main=cd9af768102ed946bf265100f3ccdeed	subsdk0=c781dd63daf0ddcdb9975da50a198f93	sdk=2aef2cffb104ee7c9e212fd2f4c731e9
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.bundle:.assets:.ress:.resource:.mp4:.dat:.metallib
+
+# ---- Memory ----
+# NPDM declares 16 MB of system resource (IsVirtualAddressMemoryEnabled = true).
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+# ---- Shader split ----
+shader_groups	_unitybuiltinshaders_=engine /Resources/=engine /StreamingAssets/=assets /Data/=data
+shader_note	Outer Wilds shaders (Unity 2019.4.40f1 Shader objects and player built-ins)

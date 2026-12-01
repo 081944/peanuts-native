@@ -1,0 +1,9 @@
+{
+  "slug": "outerwilds",
+  "label": "Outer Wilds",
+  "icon": "ic_outerwilds",
+  "game": "/sdcard/Games/OuterWilds",
+  "pack": "/sdcard/Games/OuterWilds/android-pack",
+  "save": "/sdcard/Games/OuterWilds/save",
+  "pack_engine": "fake"
+}

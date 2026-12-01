@@ -1,0 +1,10 @@
+{
+  "title_id": "01003DC0144B6000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/OuterWilds",
+  "pack": "/sdcard/Games/OuterWilds/android-pack",
+  "save": "/sdcard/Games/OuterWilds/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
