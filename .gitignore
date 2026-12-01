@@ -15,6 +15,7 @@ dm/games/*/cb_extent.tsv
 /.bananative-env
 # Machine-specific RE6 mod toolkit paths; the schema/example is tracked.
 /.re6-mod.local*.json
+/.local/signing/
 
 # Internal notes: kept in the private repository only
 /internal/

@@ -399,6 +399,20 @@
 - **Fix:** `Updater.releases(Source)` asks each list through `UpdateCheck.busted(source.api, <System.currentTimeMillis()>)`, the URL with a fresh `_=<time>` query parameter appended at request time (`?` or `&` as the URL needs), so each check is a URL no cache has seen, and sends `Cache-Control: no-cache` and `Pragma: no-cache` (`open(..., fresh)`). The configured URL stays the plain one (docs, `update.txt`, `allowedAsset`). The APK download is unchanged: an asset's URL is new with each release and the file is checked by size and, where the API gives a digest, SHA-256. Checked by `dm/tools/tests/test_android_update.py` (`UpdateCheckJvmTest`: `busted` with and without a query, the source URL a prefix; `test_list_not_cached`).
 - **Found on:** the publication of Banana Native v0.2.3 on git.eden-emu.dev (2026-11-08); the launcher, no game. Installed apps up to v0.2.3 keep asking the plain URL: they find the next release once the cache lets it through, or by a manual install.
 
+### A dedicated release opens setup instead of its game
+
+- **Symptom:** a freshly installed dedicated release opens the empty game-library setup page; the launcher logs that `game`, `pack`, `save` and `run` were ignored because ADB control is off. The corresponding debug APK starts normally.
+- **Cause:** `AutoLaunch.fill` inserted the APK asset's launch defaults into the incoming intent before the external-command gate ran. Release builds disable ADB control by default, so both the initial gate and `fromIntent` removed the trusted defaults.
+- **Fix:** sanitize the external intent first, then add defaults from the packaged asset and handle that result through the private `fromAllowedIntent` entry. External intents still go through `fromIntent` and its gate. No intent extra can select the trusted path, and ADB control stays off. The launcher regression test checks both call paths and their ordering.
+- **Found on:** Persona 5 Royal, Asian release, dedicated signed 1.0.0 on Android (game notes on its game branch); applies to dedicated release APKs using asset auto-launch.
+
+### Compiled companion pages in dedicated APKs
+
+- **Symptom:** a dedicated title needs a read-only native game-state reader and a custom map view while retaining the launcher's companion display placement, Off setting and focus behavior.
+- **Cause:** the package runtime's bitmap page is not the only possible companion producer. Running a separate Presentation manager would duplicate display and activity lifecycle handling.
+- **Fix:** the dedicated build includes its optional `android/games/<id>/java/` sources. Only the packaged launch asset, matched to the running title ID, may select a `NativeCompanion` class. The existing `Companion` manager uses its readiness result, and `CompanionPage` hosts its view behind the normal focus and brightness policy. Views implement the start/stop lifecycle and stop polling while their window is hidden or detached. Generic APKs retain the package runtime path.
+- **Found on:** Persona 5 Royal, Asian release (game notes on its game branch), using a build-gated native reader and externally prepared roadmaps. A short user smoke test passed; wider display and transition coverage remains open.
+
 ## Recommended settings (Android)
 
 ### Game settings shows no "Recommended for this phone" card
