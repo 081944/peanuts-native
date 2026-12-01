@@ -44,6 +44,7 @@ final class CompanionPage {
     private ByteBuffer pixels;
     private int pw, ph;   // the page's size
     private int pollTick;
+    private View nativePage;
 
     private final Context context;
     private final Window window;
@@ -71,6 +72,8 @@ final class CompanionPage {
             getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS), false, brightnessObserver);
             getContext().getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightnessObserver);
         } catch (RuntimeException e) { android.util.Log.w("peanuts", "companion: cannot watch brightness: " + e); }
+        nativePage = NativeCompanion.view(getContext());
+        if (nativePage != null) return nativePage;
         FrameLayout root = new FrameLayout(getContext());
         root.setBackgroundColor(Color.BLACK);
         page = new ImageView(getContext());
@@ -94,8 +97,12 @@ final class CompanionPage {
         return root;
     }
 
-    void start() { try { Bridge.present(true); } catch (UnsatisfiedLinkError ignored) { } poll(); }
+    void start() {
+        if (nativePage instanceof NativeCompanion.Lifecycle) { ((NativeCompanion.Lifecycle) nativePage).start(); return; }
+        try { Bridge.present(true); } catch (UnsatisfiedLinkError ignored) { } poll();
+    }
     void stop() {
+        if (nativePage instanceof NativeCompanion.Lifecycle) ((NativeCompanion.Lifecycle) nativePage).stop();
         try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) { }
         ui.removeCallbacksAndMessages(null);
         if (brightnessObserver != null) { try { getContext().getContentResolver().unregisterContentObserver(brightnessObserver); } catch (RuntimeException ignored) { } brightnessObserver = null; }
