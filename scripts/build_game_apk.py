@@ -76,6 +76,10 @@ def main() -> int:
     ]
     if stage:
         cmd.append(f"-PnxPackStage={stage}")
+    if "generic_host" in cfg:
+        if not isinstance(cfg["generic_host"], bool):
+            sys.exit("config.json: generic_host must be a boolean")
+        cmd.append(f"-PnxGenericHost={str(cfg['generic_host']).lower()}")
     version = cfg.get("version")
     if version:
         cmd.append(f"-PnxVersion={version}")
