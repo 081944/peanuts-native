@@ -1,0 +1,9 @@
+{
+  "slug": "ahatintime",
+  "label": "A Hat in Time",
+  "icon": "ic_ahatintime",
+  "game": "/sdcard/Games/AHatInTime",
+  "pack": "/sdcard/Games/AHatInTime/android-pack",
+  "save": "/sdcard/Games/AHatInTime/save",
+  "pack_engine": "fake"
+}

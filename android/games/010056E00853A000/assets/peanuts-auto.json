@@ -1,0 +1,10 @@
+{
+  "title_id": "010056E00853A000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/AHatInTime",
+  "pack": "/sdcard/Games/AHatInTime/android-pack",
+  "save": "/sdcard/Games/AHatInTime/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

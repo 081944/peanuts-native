@@ -1,0 +1,37 @@
+# Game profile of A Hat in Time (Switch, update 1.0.4 = v262144).
+# Format: see dm/games/README.md
+# Gears for Breakfast's Unreal Engine 3 game ported to Switch with Virtual Programming's eON layer on NVN, SDK 6.5.0.
+# Modules: main + subsdk0 (GLSLC) + subsdk1 (nnSdk) + sdk (nnSdk).
+# Shaders: 5,472 paired GLSLC outputs (10,944 stages) in eONprecompiledShaders32.dat (NXZR Zstd-chunked container).
+
+# ---- Identity ----
+title_id	010056E00853A000
+program_id	010056E00853A000
+
+# ---- App ----
+name	A Hat in Time
+ipa	AHatInTime.ipa
+app_category	public.app-category.action-games
+pad_layout	full
+
+# ---- Versions ----
+build	v262144	1.0.4	main=746f0d697eeee2dd5f0b80e300cea96f	subsdk0=8d073b25b9abda677e6967cef9ef6070	subsdk1=b2872a7bcc589969fb7afb8e372414e4	sdk=fe1fe692f483d980431794a2bc777727
+package	v262144
+shader_versions	v262144
+
+# ---- Files ----
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	eONprecompiledShaders32.dat
+zip_store	.bin:.dat:.upk:.vpfs:.metallib
+
+# ---- Memory ----
+# NPDM declares 0 MB system resource (IsVirtualAddressMemoryEnabled = false).
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/eONprecompiledShaders32.dat=eon /nvn_shdump=runtime
+shader_note	A Hat in Time shaders (eON precompiled GLSLC cache)
