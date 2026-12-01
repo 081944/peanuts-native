@@ -17,8 +17,8 @@ TITLE = "01002A000CD48000"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--signing-config", type=Path, default=ROOT / ".local/signing/release.json")
-    parser.add_argument("--version", default="1.0.2-mods.1")
-    parser.add_argument("--version-code", type=int, default=20261201)
+    parser.add_argument("--version", default="1.0.2-mods.2")
+    parser.add_argument("--version-code", type=int, default=20261202)
     args = parser.parse_args()
     if args.version_code < 1:
         parser.error("Version code must be positive")
@@ -35,7 +35,7 @@ def main():
     gradlew = app / ("gradlew.bat" if os.name == "nt" else "gradlew")
     command = [str(gradlew), "assembleRelease", "lintRelease", f"-PnxGames={TITLE}",
                "-PnxApp=peanuts", "-PnxAppId=re6", f"-PnxAutoGame={TITLE}",
-               "-PnxLabel=Resident Evil 6", "-PnxRelease=true", "-PnxGenericHost=true",
+               "-PnxLabel=Resident Evil 6", "-PnxRelease=true", "-PnxGenericHost=false",
                "-PnxPackEngine=fake", f"-PnxVersion={args.version}", f"-PnxVersionCode={args.version_code}",
                "--console=plain"]
     subprocess.run(command, cwd=app, env=env, check=True)

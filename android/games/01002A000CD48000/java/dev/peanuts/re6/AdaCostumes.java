@@ -28,7 +28,7 @@ public final class AdaCostumes extends NativeCompanion {
     private static final class CostumeView extends LinearLayout implements NativeCompanion.Lifecycle {
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final TextView status;
-        private final Button original, replacement;
+        private final Button original, replacement, whiteDress;
         private boolean running;
         private final Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -39,18 +39,20 @@ public final class AdaCostumes extends NativeCompanion {
                 String text;
                 switch (current) {
                     case 0: text = "Enter an Ada campaign stage"; break;
-                    case 1: text = "Original model selected"; break;
+                    case 1: text = "Original costume selected"; break;
                     case 2: text = "Ada replacement selected"; break;
-                    case 11: case 12: text = "Loading costume resources..."; break;
+                    case 3: text = "White dress (Qipao) selected"; break;
+                    case 11: case 12: case 13: text = "Loading costume resources..."; break;
                     case -2: text = "Model compatibility check refused the change"; break;
-                    case -3: text = "Model verification failed; restart this test"; break;
+                    case -3: text = "Model verification failed; restart the game"; break;
                     case -4: text = "Waiting for Ada's original materials..."; break;
                     default: text = "Costume resource request failed";
                 }
                 status.setText(text);
-                boolean ready = current == 1 || current == 2 || current == -1 || current == -2;
+                boolean ready = current == 1 || current == 2 || current == 3 || current == -1 || current == -2;
                 original.setEnabled(ready);
                 replacement.setEnabled(ready);
+                whiteDress.setEnabled(ready);
                 handler.postDelayed(this, 250);
             }
         };
@@ -62,7 +64,7 @@ public final class AdaCostumes extends NativeCompanion {
             setPadding(pad, pad, pad, pad);
             setBackgroundColor(Color.rgb(20, 23, 28));
             TextView title = new TextView(context);
-            title.setText("Ada costumes (experimental)");
+            title.setText("Ada Costumes");
             title.setTextSize(24);
             title.setTextColor(Color.WHITE);
             addView(title);
@@ -73,10 +75,7 @@ public final class AdaCostumes extends NativeCompanion {
             addView(status);
             original = button(context, "Original", 1);
             replacement = button(context, "Ada replacement", 2);
-            TextView note = new TextView(context);
-            note.setText("White dress switching is still in development.");
-            note.setTextColor(Color.LTGRAY);
-            addView(note);
+            whiteDress = button(context, "White dress (Qipao)", 3);
         }
 
         private Button button(Context context, String label, int costume) {

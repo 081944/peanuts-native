@@ -1,8 +1,10 @@
 // RE6's verified Ada lifecycle, main build 061d2a06cd700785e987c42ce2d72231.
-// Experimental same-skeleton model switching is opt-in and runs on the unit's game thread.
+// In-scene costume switching runs on the unit's game thread and coordinates model, material and chain physics.
 #include "dm.h"
 #include <stdatomic.h>
 #include <sys/mman.h>
+
+#define COSTUME_COUNT 3
 
 typedef uint64_t (*unit_fn)(uint64_t);
 static uint64_t main_base;
@@ -12,10 +14,17 @@ static unit_fn start_original, frame_original, destroy_original;
 static _Atomic int runtime_state, switch_status;
 static _Atomic uint64_t pending_request;
 static _Atomic int switch_enabled;
-static uint64_t cached_models[2], cached_materials[2], loading_model;
+static uint64_t cached_models[COSTUME_COUNT], cached_materials[COSTUME_COUNT], cached_chains[COSTUME_COUNT], loading_model;
 static _Atomic char material_variant;
 static int loading_costume, current_costume = 1;
 extern uint32_t thr_cur_handle(void);
+
+static const char *const costume_paths[COSTUME_COUNT] = {
+    "data\\chara\\pl\\pl0600\\model\\pl0600",
+    "data\\chara\\pl\\pl06a0\\model\\pl0600",
+    "data\\chara\\pl\\pl06b0\\model\\pl0600",
+};
+static const uint32_t costume_bones[COSTUME_COUNT] = {51, 51, 48};
 
 static int read64(uint64_t at, uint64_t *value) { return !plat_mem_read(at, value, sizeof *value); }
 static int read32(uint64_t at, uint32_t *value) { return !plat_mem_read(at, value, sizeof *value); }
@@ -29,19 +38,23 @@ static uint64_t resource_manager(void) {
 static void release_models(void) {
     uint64_t manager = resource_manager(), vt = 0, release = 0;
     if (manager && read64(manager, &vt) && read64(vt + 0x78, &release)) {
-        for (int i = 0; i < 2; ++i) if (cached_models[i])
+        for (int i = 0; i < COSTUME_COUNT; ++i) if (cached_models[i])
             ((void (*)(uint64_t, uint64_t))release)(manager, cached_models[i]);
-        for (int i = 0; i < 2; ++i) if (cached_materials[i])
+        for (int i = 0; i < COSTUME_COUNT; ++i) if (cached_materials[i])
             ((void (*)(uint64_t, uint64_t))release)(manager, cached_materials[i]);
+        for (int i = 0; i < COSTUME_COUNT; ++i) if (cached_chains[i])
+            ((void (*)(uint64_t, uint64_t))release)(manager, cached_chains[i]);
     }
     memset(cached_models, 0, sizeof cached_models);
     memset(cached_materials, 0, sizeof cached_materials);
+    memset(cached_chains, 0, sizeof cached_chains);
     loading_model = 0;
 }
 
 // The UI publishes a generation-tagged request; only the actor's update consumes it.
 static int request_costume(int costume) {
-    if (!switch_enabled || !material_variant || atomic_load(&runtime_state) != 1 || costume < 1 || costume > 2 ||
+    if (!switch_enabled || !material_variant || atomic_load(&runtime_state) != 1 ||
+        costume < 1 || costume > COSTUME_COUNT ||
         !atomic_load_explicit(&active_actor, memory_order_acquire)) return 0;
     uint64_t request = ((uint64_t)atomic_load(&actor_generation) << 32) | (unsigned)costume;
     uint64_t empty = 0;
@@ -69,58 +82,80 @@ static void capture_material_variant(uint64_t actor) {
 
 static void costume_update(uint64_t actor) {
     capture_material_variant(actor);
+    uint64_t chain = 0;
+    read64(actor + 0x4f18, &chain);
     uint64_t request = atomic_exchange(&pending_request, 0);
     if (request && (request >> 32) == atomic_load(&actor_generation)) {
         int target = (unsigned)request;
         if (loading_model) return;
         if (target == current_costume) { atomic_store(&switch_status, target); return; }
-        if (target < 1 || target > 2) return;
+        if (target < 1 || target > COSTUME_COUNT) return;
         loading_costume = target;
-        if (!cached_models[target - 1] || !cached_materials[target - 1]) {
+        int slot = target - 1;
+        if (!cached_models[slot] || !cached_materials[slot] || (chain && !cached_chains[slot])) {
             uint64_t manager = resource_manager(), vt = 0, load = 0;
             if (!manager || !read64(manager, &vt) || !read64(vt + 0x60, &load)) {
                 atomic_store(&switch_status, -1); return;
             }
-            const char *path = target == 1 ? "data\\chara\\pl\\pl0600\\model\\pl0600" :
-                                            "data\\chara\\pl\\pl06a0\\model\\pl0600";
-            if (!cached_models[target - 1])
-                cached_models[target - 1] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
+            const char *path = costume_paths[slot];
+            if (!cached_models[slot])
+                cached_models[slot] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
                     manager, main_base + 0x2a5c868, path, 1);
             char material_path[80];
             snprintf(material_path, sizeof material_path, "%s_%c", path, material_variant);
-            if (!cached_materials[target - 1])
-                cached_materials[target - 1] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
+            if (!cached_materials[slot])
+                cached_materials[slot] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
                     manager, main_base + 0x2a5c718, material_path, 1);
+            if (chain && !cached_chains[slot])
+                cached_chains[slot] = ((uint64_t (*)(uint64_t, uint64_t, const char *, unsigned))load)(
+                    manager, main_base + 0x2a5e040, path, 1);
             LOG("RE6 costume: requested model %d resource=%#llx thread=%x", target,
-                (unsigned long long)cached_models[target - 1], thr_cur_handle());
+                (unsigned long long)cached_models[slot], thr_cur_handle());
             LOG("RE6 costume: requested material %d resource=%#llx path=%s", target,
-                (unsigned long long)cached_materials[target - 1], material_path);
+                (unsigned long long)cached_materials[slot], material_path);
+            if (chain)
+                LOG("RE6 costume: requested chain %d resource=%#llx path=%s", target,
+                    (unsigned long long)cached_chains[slot], path);
         }
-        loading_model = cached_models[target - 1];
-        if (!cached_materials[target - 1]) loading_model = 0;
+        loading_model = cached_models[slot];
+        if (!cached_materials[slot] || (chain && !cached_chains[slot])) loading_model = 0;
         atomic_store(&switch_status, loading_model ? 10 + target : -1);
     }
     if (!loading_model) return;
+    int slot = loading_costume - 1;
     uint32_t flags = 0;
     if (!read32(loading_model + 0x54, &flags)) { loading_model = 0; atomic_store(&switch_status, -1); return; }
     if ((flags & 0x11) != 1) return; // Keep the retained request while the engine's loader works.
-    uint64_t material = cached_materials[loading_costume - 1];
+    uint64_t material = cached_materials[slot];
     if (!material || !read32(material + 0x54, &flags)) {
         loading_model = 0; atomic_store(&switch_status, -1); return;
     }
     if ((flags & 0x11) != 1) return;
+    uint64_t ctc = chain ? cached_chains[slot] : 0;
+    if (chain) {
+        if (!ctc || !read32(ctc + 0x54, &flags)) {
+            loading_model = 0; atomic_store(&switch_status, -1); return;
+        }
+        if ((flags & 0x11) != 1) return;
+    }
     uint32_t bones = 0, target_bones = 0, state = 0;
     uint64_t current = 0, current_bones = 0, new_bones = 0;
     uint8_t before[2048], after[2048];
+    uint32_t expected_bones = costume_bones[slot];
     if (!read32(actor + 0x14, &state) || (state & 7) != 2 ||
         !read64(actor + 0x120, &current) || !current ||
         !read32(actor + 0x560, &bones) || !read32(loading_model + 0x78, &target_bones) ||
-        bones != 51 || target_bones != bones ||
+        (bones != 51 && bones != 48) || target_bones != expected_bones ||
         !read64(current + 0x70, &current_bones) || !read64(loading_model + 0x70, &new_bones) ||
-        !current_bones || !new_bones ||
-        plat_mem_read(current_bones, before, bones * 24) ||
-        plat_mem_read(new_bones, after, bones * 24) || memcmp(before, after, bones * 24)) {
-        LOG("[RED] RE6 costume: model/skeleton compatibility gate refused the switch");
+        !current_bones || !new_bones) {
+        LOG("[RED] RE6 costume: model/skeleton compatibility gate refused the switch (bones=%u target=%u expected=%u)",
+            bones, target_bones, expected_bones);
+        loading_model = 0; atomic_store(&switch_status, -2); return;
+    }
+    if (target_bones == bones &&
+        (plat_mem_read(current_bones, before, bones * 24) ||
+         plat_mem_read(new_bones, after, bones * 24) || memcmp(before, after, bones * 24))) {
+        LOG("[RED] RE6 costume: same-count skeleton table mismatch refused the switch");
         loading_model = 0; atomic_store(&switch_status, -2); return;
     }
     uint8_t position[16], final_position[16];
@@ -129,23 +164,35 @@ static void costume_update(uint64_t actor) {
     }
     uint64_t target = loading_model;
     loading_model = 0;
+    // setModel (main+0x49bca0 -> main+0x12de800) reallocates bone/skinning buffers when bone count changes (51 <-> 48).
     ((void (*)(uint64_t, uint64_t))(main_base + 0x49bca0))(actor, target);
     // uModel retains an explicit rMaterial override at +0x130. setModel alone
     // rebuilds its slots from that old override, leaving retail clothes on new geometry.
     // The engine setter releases/retains the override and rebuilds the material slots.
     ((void (*)(uint64_t, uint64_t))(main_base + 0x124d3c0))(actor, material);
-    uint64_t installed = 0, installed_material = 0;
+    // cCnsTinyChain::setResource (main+0x138e8f0) releases the old .ctc at chain+0xd8,
+    // retains the costume's matching .ctc and rebuilds chain nodes for the new skeleton.
+    if (chain && ctc) {
+        ((void (*)(uint64_t, uint64_t))(main_base + 0x138e8f0))(chain, ctc);
+        *(uint8_t *)(chain + 0x3d0) = 1;
+    }
+    uint64_t installed = 0, installed_material = 0, installed_chain = 0;
+    uint32_t installed_bones = 0;
     read64(actor + 0x120, &installed);
     read64(actor + 0x130, &installed_material);
+    read32(actor + 0x560, &installed_bones);
+    if (chain && ctc) read64(chain + 0xd8, &installed_chain);
     int same_position = !plat_mem_read(actor + 0x50, final_position, sizeof final_position) &&
                         !memcmp(position, final_position, sizeof position);
-    if (installed != target || installed_material != material || !same_position) {
-        LOG("[RED] RE6 costume: post-set model/transform check failed");
+    if (installed != target || installed_material != material || installed_bones != expected_bones ||
+        (chain && ctc && installed_chain != ctc) || !same_position) {
+        LOG("[RED] RE6 costume: post-set model/chain/transform check failed");
         atomic_store(&switch_status, -3); return;
     }
     current_costume = loading_costume;
     atomic_store(&switch_status, current_costume);
-    LOG("RE6 costume: model and material %d installed on thread=%x; actor and transform retained", current_costume, thr_cur_handle());
+    LOG("RE6 costume: model, material and chain %d installed on thread=%x (bones=%u); actor and transform retained",
+        current_costume, thr_cur_handle(), installed_bones);
 }
 
 static void describe_actor(const char *event, uint64_t actor) {
@@ -211,11 +258,16 @@ static uint64_t ada_destroy(uint64_t actor) {
 
 void dm_game_loaded(void) {
     const char *mode = getenv("DM_RE6_LIFECYCLE");
-    if (!mode || (strcmp(mode, "observe") && strcmp(mode, "switch-test"))) {
+    int enable_switch = 0;
+    if (!mode || !mode[0] || !strcmp(mode, "switch") || !strcmp(mode, "switch-test")) {
+        enable_switch = 1;
+    } else if (!strcmp(mode, "observe")) {
+        enable_switch = 0;
+    } else {
         atomic_store(&runtime_state, 2); return;
     }
     atomic_store(&runtime_state, 3);
-    switch_enabled = !strcmp(mode, "switch-test");
+    switch_enabled = enable_switch;
     module_t *main = NULL;
     for (int i = 0; i < g_nmod; ++i) if (!strcmp(g_mod[i].name, "main")) main = &g_mod[i];
     if (!main || strcmp(main->build_id, "061d2a06cd700785e987c42ce2d72231")) {
@@ -237,7 +289,7 @@ void dm_game_loaded(void) {
     }
     const struct { uint64_t offset; uint32_t word; } entries[] = {
         {0xbcbd70, 0xd10203ff}, {0x44cc50, 0xd10283ff}, {0xb4bad0, 0xa9be4ff4},
-        {0x49bca0, 0xa9be4ff4}, {0x124d3c0, 0xa9bd57f6}
+        {0x49bca0, 0xa9be4ff4}, {0x124d3c0, 0xa9bd57f6}, {0x138e8f0, 0x6db82beb}
     };
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
         uint32_t word = 0;
