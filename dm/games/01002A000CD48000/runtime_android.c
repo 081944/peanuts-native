@@ -7,10 +7,14 @@
 #define COSTUME_COUNT 3
 
 typedef uint64_t (*unit_fn)(uint64_t);
+typedef void (*set_obj_fn)(uint64_t, uint64_t);
+typedef void (*lookat_setup_fn)(uint64_t, uint64_t, int, int, int, int, int, int);
 static uint64_t main_base;
 static _Atomic uint64_t active_actor;
 static _Atomic unsigned actor_generation;
 static unit_fn start_original, frame_original, destroy_original;
+static set_obj_fn set_model_fn, set_material_fn, set_chain_resource_fn;
+static lookat_setup_fn lookat_setup;
 static _Atomic int runtime_state, switch_status;
 static _Atomic uint64_t pending_request;
 static _Atomic int switch_enabled;
@@ -28,6 +32,48 @@ static const uint32_t costume_bones[COSTUME_COUNT] = {51, 51, 48};
 
 static int read64(uint64_t at, uint64_t *value) { return !plat_mem_read(at, value, sizeof *value); }
 static int read32(uint64_t at, uint32_t *value) { return !plat_mem_read(at, value, sizeof *value); }
+static int read16(uint64_t at, uint16_t *value) { return !plat_mem_read(at, value, sizeof *value); }
+
+// Collect unique cConstraint instances attached to actor->mJoint[0..bones-1]
+// (excluding chain and lookat's 6 constraints, which are rebound separately).
+static unsigned collect_constraints(uint64_t actor, uint32_t bones, uint64_t chain,
+                                    const uint64_t lookat_cns[6], uint64_t *out, unsigned cap) {
+    uint64_t joints = 0;
+    unsigned count = 0;
+    if (!read64(actor + 0x568, &joints) || !joints) return 0;
+    for (uint32_t i = 0; i < bones; ++i) {
+        uint64_t node = 0, node_vt = 0, cns = 0;
+        if (!read64(joints + (uint64_t)i * 0xc0 + 0x08, &node) || !node) continue;
+        if (!read64(node, &node_vt) || node_vt != main_base + 0x28a3ee0) continue;
+        if (!read64(node + 0x08, &cns)) continue;
+        for (unsigned hop = 0; cns && hop < 64; ++hop) {
+            uint64_t next = 0, cns_vt = 0, set_target = 0, cns_model = 0;
+            if (!read64(cns + 0x60, &next)) break;
+            int skip = (cns == chain);
+            for (int k = 0; !skip && k < 6; ++k) if (lookat_cns[k] && cns == lookat_cns[k]) skip = 1;
+            for (unsigned j = 0; !skip && j < count; ++j) if (out[j] == cns) skip = 1;
+            if (!skip && read64(cns, &cns_vt) && cns_vt &&
+                read64(cns_vt + 0xf0, &set_target) && set_target == main_base + 0x1397ff0 &&
+                read64(cns + 0x80, &cns_model) && cns_model == actor && count < cap) {
+                out[count++] = cns;
+            }
+            cns = next;
+        }
+    }
+    return count;
+}
+
+static void call_cns_detach(uint64_t cns) {
+    uint64_t vt = 0, detach = 0;
+    if (cns && read64(cns, &vt) && vt && read64(vt + 0xd0, &detach) && detach)
+        ((void (*)(uint64_t))detach)(cns);
+}
+
+static void call_cns_set_model(uint64_t cns, uint64_t model) {
+    uint64_t vt = 0, set_model = 0;
+    if (cns && read64(cns, &vt) && vt && read64(vt + 0xf8, &set_model) && set_model)
+        ((void (*)(uint64_t, uint64_t))set_model)(cns, model);
+}
 
 static uint64_t resource_manager(void) {
     uint64_t manager = 0;
@@ -164,35 +210,69 @@ static void costume_update(uint64_t actor) {
     }
     uint64_t target = loading_model;
     loading_model = 0;
+    // Save LookAt joint IDs (actor+0x3618) before setModel destroys its 6 constraints.
+    uint64_t lookat = 0, lookat_model = 0, lookat_cns[6] = {0};
+    int lookat_joints[6] = {-1, -1, -1, -1, -1, -1};
+    int restore_lookat = 0;
+    if (read64(actor + 0x3618, &lookat) && lookat &&
+        read64(lookat + 0x10, &lookat_model) && lookat_model == actor) {
+        restore_lookat = 1;
+        for (int k = 0; k < 6; ++k) {
+            uint16_t jid = 0xffff;
+            if (read16(lookat + 0x50 + (uint64_t)k * 0x20, &jid))
+                lookat_joints[k] = (int)(int16_t)jid;
+            read64(lookat + 0x1a0 + (uint64_t)k * 8, &lookat_cns[k]);
+        }
+    }
+    // uModel::setModel frees actor+0x568 (cJoint[]) on bone-count changes (51 <-> 48)
+    // without detaching cConstraints. Detach them while the old cJoint array is still live.
+    uint64_t saved_cns[64];
+    unsigned saved_cns_count = collect_constraints(actor, bones, chain, lookat_cns, saved_cns, 64);
+    for (unsigned i = 0; i < saved_cns_count; ++i)
+        call_cns_detach(saved_cns[i]);
+    if (chain && ctc)
+        call_cns_set_model(chain, 0);
     // setModel (main+0x49bca0 -> main+0x12de800) reallocates bone/skinning buffers when bone count changes (51 <-> 48).
-    ((void (*)(uint64_t, uint64_t))(main_base + 0x49bca0))(actor, target);
+    set_model_fn(actor, target);
     // uModel retains an explicit rMaterial override at +0x130. setModel alone
     // rebuilds its slots from that old override, leaving retail clothes on new geometry.
     // The engine setter releases/retains the override and rebuilds the material slots.
-    ((void (*)(uint64_t, uint64_t))(main_base + 0x124d3c0))(actor, material);
-    // cCnsTinyChain::setResource (main+0x138e8f0) releases the old .ctc at chain+0xd8,
-    // retains the costume's matching .ctc and rebuilds chain nodes for the new skeleton.
+    set_material_fn(actor, material);
+    // cCnsTinyChain::setResource (main+0x138e8f0) only loads the .ctc nodes;
+    // cCnsTinyChain::setModel (vtable+0xf8, main+0x13845e0) must re-attach to the new
+    // skeleton and rebuild chain+0x374/0x378 bone indices through actor+0x570.
     if (chain && ctc) {
-        ((void (*)(uint64_t, uint64_t))(main_base + 0x138e8f0))(chain, ctc);
+        set_chain_resource_fn(chain, ctc);
+        call_cns_set_model(chain, actor);
         *(uint8_t *)(chain + 0x3d0) = 1;
     }
-    uint64_t installed = 0, installed_material = 0, installed_chain = 0;
+    if (restore_lookat)
+        lookat_setup(lookat, actor, lookat_joints[0], lookat_joints[1], lookat_joints[2],
+                     lookat_joints[3], lookat_joints[4], lookat_joints[5]);
+    for (unsigned i = 0; i < saved_cns_count; ++i)
+        call_cns_set_model(saved_cns[i], actor);
+    // Mark joint evaluation order dirty so uModel::updateJoint rebuilds actor+0x578 for re-attached constraints.
+    *(uint8_t *)(actor + 0x126d) = 1;
+    uint64_t installed = 0, installed_material = 0, installed_chain = 0, installed_chain_model = 0;
     uint32_t installed_bones = 0;
     read64(actor + 0x120, &installed);
     read64(actor + 0x130, &installed_material);
     read32(actor + 0x560, &installed_bones);
-    if (chain && ctc) read64(chain + 0xd8, &installed_chain);
+    if (chain && ctc) {
+        read64(chain + 0xd8, &installed_chain);
+        read64(chain + 0x80, &installed_chain_model);
+    }
     int same_position = !plat_mem_read(actor + 0x50, final_position, sizeof final_position) &&
                         !memcmp(position, final_position, sizeof position);
     if (installed != target || installed_material != material || installed_bones != expected_bones ||
-        (chain && ctc && installed_chain != ctc) || !same_position) {
+        (chain && ctc && (installed_chain != ctc || installed_chain_model != actor)) || !same_position) {
         LOG("[RED] RE6 costume: post-set model/chain/transform check failed");
         atomic_store(&switch_status, -3); return;
     }
     current_costume = loading_costume;
     atomic_store(&switch_status, current_costume);
-    LOG("RE6 costume: model, material and chain %d installed on thread=%x (bones=%u); actor and transform retained",
-        current_costume, thr_cur_handle(), installed_bones);
+    LOG("RE6 costume: model, material and chain %d installed on thread=%x (bones=%u, rebound_cns=%u); actor and transform retained",
+        current_costume, thr_cur_handle(), installed_bones, saved_cns_count);
 }
 
 static void describe_actor(const char *event, uint64_t actor) {
@@ -231,6 +311,10 @@ static uint64_t ada_start(uint64_t actor) {
 }
 
 static uint64_t ada_frame(uint64_t actor) {
+    // Apply pending costume switches before the frame update so updateMotion and
+    // updateJoint immediately evaluate the new skeleton and re-attached constraints.
+    if (switch_enabled && actor == atomic_load_explicit(&active_actor, memory_order_acquire))
+        costume_update(actor);
     // The original unit update remains responsible for animation, physics and game state.
     uint64_t result = frame_original(actor);
     static _Atomic unsigned logged_generation;
@@ -240,7 +324,7 @@ static uint64_t ada_frame(uint64_t actor) {
         describe_actor("first update", actor);
     }
     if (switch_enabled && actor == atomic_load_explicit(&active_actor, memory_order_acquire))
-        costume_update(actor);
+        capture_material_variant(actor);
     return result;
 }
 
@@ -289,7 +373,8 @@ void dm_game_loaded(void) {
     }
     const struct { uint64_t offset; uint32_t word; } entries[] = {
         {0xbcbd70, 0xd10203ff}, {0x44cc50, 0xd10283ff}, {0xb4bad0, 0xa9be4ff4},
-        {0x49bca0, 0xa9be4ff4}, {0x124d3c0, 0xa9bd57f6}, {0x138e8f0, 0x6db82beb}
+        {0x49bca0, 0xa9be4ff4}, {0x124d3c0, 0xa9bd57f6}, {0x138e8f0, 0x6db82beb},
+        {0x13845e0, 0xf81e0ff3}, {0x1033600, 0xa9ba6ffc}
     };
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
         uint32_t word = 0;
@@ -312,6 +397,10 @@ void dm_game_loaded(void) {
     start_original = (unit_fn)(main_base + 0xbcbd70);
     frame_original = (unit_fn)(main_base + 0x44cc50);
     destroy_original = (unit_fn)(main_base + 0xb4bad0);
+    set_model_fn = (set_obj_fn)(main_base + 0x49bca0);
+    set_material_fn = (set_obj_fn)(main_base + 0x124d3c0);
+    set_chain_resource_fn = (set_obj_fn)(main_base + 0x138e8f0);
+    lookat_setup = (lookat_setup_fn)(main_base + 0x1033600);
     for (unsigned i = 0; i < sizeof hooks / sizeof hooks[0]; ++i)
         atomic_store_explicit((_Atomic uint64_t *)(vt + hooks[i].slot),
                               (uint64_t)hooks[i].hook, memory_order_release);

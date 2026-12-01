@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class Lifecycle(unittest.TestCase):
     def test_native_gates_and_forwarding(self):
-        compiler = shutil.which("clang")
+        compiler = shutil.which("clang") or shutil.which("gcc")
         if not compiler:
-            self.skipTest("clang is unavailable")
+            self.skipTest("clang/gcc is unavailable")
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             (work / "sys").mkdir()

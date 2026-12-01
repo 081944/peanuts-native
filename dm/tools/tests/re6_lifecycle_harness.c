@@ -15,6 +15,45 @@ static void release_resource(uint64_t manager, uint64_t resource) {
     assert(manager && release_calls < 9);
     released[release_calls++] = resource;
 }
+static char event_log[256];
+static int lookat_restored_joints[6];
+static void record_event(const char *tag) {
+    if (event_log[0]) strcat(event_log, ",");
+    strcat(event_log, tag);
+}
+static void mock_set_model(uint64_t actor, uint64_t model) {
+    record_event("setModel");
+    *(uint64_t *)(actor + 0x120) = model;
+    *(uint32_t *)(actor + 0x560) = *(uint32_t *)(model + 0x78);
+}
+static void mock_set_material(uint64_t actor, uint64_t material) {
+    record_event("setMaterial");
+    *(uint64_t *)(actor + 0x130) = material;
+}
+static void mock_set_chain_resource(uint64_t chain, uint64_t ctc) {
+    record_event("setChainRes");
+    *(uint64_t *)(chain + 0xd8) = ctc;
+}
+static void mock_chain_set_model(uint64_t chain, uint64_t model) {
+    record_event(model ? "chainBind" : "chainUnbind");
+    *(uint64_t *)(chain + 0x80) = model;
+}
+static void mock_cns_detach(uint64_t cns) {
+    record_event("cnsDetach");
+    *(uint64_t *)(cns + 0x68) = 0;
+}
+static void mock_cns_set_model(uint64_t cns, uint64_t model) {
+    record_event("cnsRebind");
+    *(uint64_t *)(cns + 0x80) = model;
+}
+static void mock_lookat_setup(uint64_t lookat, uint64_t actor,
+                              int j0, int j1, int j2, int j3, int j4, int j5) {
+    record_event("lookatSetup");
+    *(uint64_t *)(lookat + 0x10) = actor;
+    lookat_restored_joints[0] = j0; lookat_restored_joints[1] = j1;
+    lookat_restored_joints[2] = j2; lookat_restored_joints[3] = j3;
+    lookat_restored_joints[4] = j4; lookat_restored_joints[5] = j5;
+}
 const char *mock_getenv(const char *name) { return mode; }
 int plat_mem_read(uint64_t at, void *out, size_t size) { memcpy(out, (void *)at, size); return 0; }
 int plat_mem_region(uint64_t at, uint64_t *start, uint64_t *size, int *prot) {
@@ -45,6 +84,8 @@ static void reset(void) {
     *(uint32_t *)(module.base + 0x49bca0) = 0xa9be4ff4;
     *(uint32_t *)(module.base + 0x124d3c0) = 0xa9bd57f6;
     *(uint32_t *)(module.base + 0x138e8f0) = 0x6db82beb;
+    *(uint32_t *)(module.base + 0x13845e0) = 0xf81e0ff3;
+    *(uint32_t *)(module.base + 0x1033600) = 0xa9ba6ffc;
     protects = open_fail = restore_fail = descriptions = calls = 0;
     mode = "observe";
 }
@@ -62,6 +103,10 @@ int main(void) {
     dm_game_loaded(); assert(protects == 0); // Existing probes must not combine with these hooks.
     reset(); *(uint32_t *)(module.base + 0x138e8f0) = 0;
     dm_game_loaded(); assert(protects == 0); // Chain setter entry word must match.
+    reset(); *(uint32_t *)(module.base + 0x13845e0) = 0;
+    dm_game_loaded(); assert(protects == 0); // Chain setModel entry word must match.
+    reset(); *(uint32_t *)(module.base + 0x1033600) = 0;
+    dm_game_loaded(); assert(protects == 0); // LookAt setup entry word must match.
     reset(); open_fail = 1; dm_game_loaded();
     assert(*slot(0x30) == (uint64_t)module.base + 0xbcbd70);
     reset(); restore_fail = 1; dm_game_loaded();
@@ -134,6 +179,68 @@ int main(void) {
     *(uint32_t *)(dress_chain + 0x54) = 1;
     costume_update((uint64_t)actor);
     assert(atomic_load(&switch_status) == -2 && !loading_model); // Refuses 47-bone dress model.
+
+    // End-to-end 51 -> 48 bone live switch: detach constraints & chain before setModel,
+    // re-bind chain (setResource -> setModel(chain, actor) -> reset), restore LookAt, re-attach constraints.
+    uint8_t joints[51 * 0xc0];
+    memset(joints, 0, sizeof joints);
+    uint8_t bone_table_51[51 * 24] = {0}, bone_table_48[48 * 24] = {0};
+    *(uint64_t *)(model + 0x70) = (uint64_t)bone_table_51;
+    *(uint64_t *)(dress_model + 0x70) = (uint64_t)bone_table_48;
+    *(uint32_t *)(dress_model + 0x78) = 48;
+    *(uint64_t *)(actor + 0x568) = (uint64_t)joints;
+
+    uint64_t chain_vt[0x100 / 8] = {0};
+    chain_vt[0xf0 / 8] = main_base + 0x1397ff0;
+    chain_vt[0xf8 / 8] = (uint64_t)mock_chain_set_model;
+    *(uint64_t *)chain_obj = (uint64_t)chain_vt;
+    *(uint64_t *)(chain_obj + 0x48) = main_base + 0x28a3ee0;
+    *(uint64_t *)(chain_obj + 0x50) = (uint64_t)chain_obj;
+    *(uint64_t *)(chain_obj + 0x80) = (uint64_t)actor;
+
+    uint8_t generic_cns[0xc0] = {0}, lookat_cns_obj[0xc0] = {0}, lookat_helper[0x200] = {0};
+    uint64_t generic_vt[0x100 / 8] = {0};
+    generic_vt[0xd0 / 8] = (uint64_t)mock_cns_detach;
+    generic_vt[0xf0 / 8] = main_base + 0x1397ff0;
+    generic_vt[0xf8 / 8] = (uint64_t)mock_cns_set_model;
+    *(uint64_t *)generic_cns = (uint64_t)generic_vt;
+    *(uint64_t *)(generic_cns + 0x48) = main_base + 0x28a3ee0;
+    *(uint64_t *)(generic_cns + 0x50) = (uint64_t)generic_cns;
+    *(uint64_t *)(generic_cns + 0x60) = (uint64_t)lookat_cns_obj; // chained on same joint
+    *(uint64_t *)(generic_cns + 0x80) = (uint64_t)actor;
+
+    *(uint64_t *)lookat_cns_obj = (uint64_t)generic_vt;
+    *(uint64_t *)(lookat_cns_obj + 0x80) = (uint64_t)actor;
+
+    *(uint64_t *)(lookat_helper + 0x10) = (uint64_t)actor;
+    *(uint16_t *)(lookat_helper + 0x50) = 1;
+    *(uint16_t *)(lookat_helper + 0x70) = 2;
+    *(uint16_t *)(lookat_helper + 0x90) = 3;
+    *(uint16_t *)(lookat_helper + 0xb0) = 4;
+    *(uint16_t *)(lookat_helper + 0xd0) = 0xffff;
+    *(uint16_t *)(lookat_helper + 0xf0) = 0xffff;
+    *(uint64_t *)(lookat_helper + 0x1a0) = (uint64_t)lookat_cns_obj;
+    *(uint64_t *)(actor + 0x3618) = (uint64_t)lookat_helper;
+
+    // Attach chain_obj to joint 8 and generic_cns -> lookat_cns_obj to joint 2.
+    *(uint64_t *)(joints + 8 * 0xc0 + 0x08) = (uint64_t)(chain_obj + 0x48);
+    *(uint64_t *)(joints + 2 * 0xc0 + 0x08) = (uint64_t)(generic_cns + 0x48);
+
+    set_model_fn = mock_set_model;
+    set_material_fn = mock_set_material;
+    set_chain_resource_fn = mock_set_chain_resource;
+    lookat_setup = mock_lookat_setup;
+    event_log[0] = 0;
+    assert(request_costume(3));
+    costume_update((uint64_t)actor);
+    assert(atomic_load(&switch_status) == 3 && current_costume == 3);
+    assert(strcmp(event_log, "cnsDetach,chainUnbind,setModel,setMaterial,setChainRes,chainBind,lookatSetup,cnsRebind") == 0);
+    assert(*(uint8_t *)(chain_obj + 0x3d0) == 1);
+    assert(*(uint64_t *)(chain_obj + 0x80) == (uint64_t)actor);
+    assert(*(uint8_t *)(actor + 0x126d) == 1);
+    assert(lookat_restored_joints[0] == 1 && lookat_restored_joints[1] == 2 &&
+           lookat_restored_joints[2] == 3 && lookat_restored_joints[3] == 4 &&
+           lookat_restored_joints[4] == -1 && lookat_restored_joints[5] == -1);
 
     uint64_t manager_vtable[16] = {0}, manager = (uint64_t)manager_vtable;
     manager_vtable[0x78 / 8] = (uint64_t)release_resource;
