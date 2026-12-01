@@ -13,6 +13,9 @@ if (nxAutoGame) {
     def res = new File(gameDir, 'res')
     if (res.isDirectory())
         android.sourceSets.main.res.srcDirs += res
+    def java = new File(gameDir, 'java')
+    if (java.isDirectory())
+        android.sourceSets.main.java.srcDir(java)
     def config = new File(gameDir, 'config.json')
     if (config.isFile()) {
         def icon = new groovy.json.JsonSlurper().parse(config).icon
