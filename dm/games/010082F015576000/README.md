@@ -1,0 +1,23 @@
+# FATAL FRAME: Maiden of Black Water (`010082F015576000`)
+
+Update 1.0.5 (`v327680`, JP release), SDK 10.9.0 (`nnSdk-10_9_0-Release`). Koei Tecmo's KTGL engine on NVN. Modules `main`, `subsdk0` (`NintendoSDK_movie-10_9_0-Release`) and `sdk`.
+
+## What it needs
+
+| Setting | Where | Why |
+|---|---|---|
+| 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000`, `sys_resource 0x0` | [`game.tsv`](game.tsv) | the NPDM declares no system resource (META +0x14 = 0), so there is no virtual address memory |
+| `pad_layout full` | `game.tsv` | 3D camera on the right stick |
+| `fps_hold on` | `game.tsv` | holds late frames for smooth pacing |
+| `shader_groups /shader/=shader /post_effect/=post_effect` | `game.tsv` | GLSLC outputs in `shader/*.gspk` and `post_effect/*/*.kps` |
+
+## Files and shaders
+
+- **Current:** 2,929 shaders (29 compute, 961 pixel, 1,939 vertex): 2,835 in `RomFS/shader/*/*.gspk` (`GSPK1.0`), 49 in `RomFS/post_effect/*/*.kps` (`_SPK4100`), and 45 in `main`.
+- Movies are MP4 files in `RomFS/movie/` decoded through `subsdk0` (`NintendoSDK_movie`).
+- Four add-on contents (`aoc/1`–`aoc/4`).
+
+## Android dedicated APK
+
+- **Configuration:** `android/games/010082F015576000/` builds `dev.nxnative.android.ffmobw` (`Fatal Frame: MOBW`), using the shared host, bundled Turnip, rounded-square control icon (`ic_ffmobw`), and game-local paths under `/sdcard/Games/FatalFrameMOBW` (`android-pack`, `save`, `RomFS`, `aoc/1`–`aoc/4`, seeded language `zh-Hans`).
+- **Verification (2026-12-01):** `pack_android.py` rewrote `main`, `subsdk0`, and `sdk` and built all 2,929 shaders (29 compute, 961 pixel, 1,939 vertex; 3,014 SPIR-V modules, all valid for `spirv-val --target-env vulkan1.3`, Vulkan chain `c1eff1d2d8c1`, inputs `39ff17dde02e`). On an Adreno 740 with bundled Turnip (Mesa 26.0.0-devel, driver ID 18), the dedicated debug APK (`dev.nxnative.android.ffmobw`) prepared all 1,939 shader programs cleanly, mounted `RomFS` (NXZR) and all four add-on contents (`aoc1`–`aoc4`), rendered over 739 frames at 29.9 fps (GPU busy p50/p90 6.4/6.8 ms) at 1920×1080 with `DM_LANG=zh-Hans` and `DM_SAVE=/sdcard/Games/FatalFrameMOBW/save`, and started hardware AVC decoding (`c2.qti.avc.decoder`, 1920×1080) for the title movie with zero game `[RED]` lines. The existing save file (`GAMEDATA`) retained its SHA-256 hash, and the app was force-stopped afterwards. The system driver and gameplay past the title intro were not tested.

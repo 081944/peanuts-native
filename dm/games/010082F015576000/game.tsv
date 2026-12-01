@@ -1,0 +1,39 @@
+# Game profile of FATAL FRAME: Maiden of Black Water (Switch, JP update v327680 = 1.0.5; Japanese, English, Simplified and Traditional Chinese).
+# Format: see dm/games/README.md
+# Koei Tecmo's engine on NVN, SDK 10.9.0. Modules main + subsdk0 (NintendoSDK_movie) + sdk.
+# RomFS: loose files with shader/*.gspk archives and MP4 movies (movie/).
+
+# ---- Identity ----
+title_id	010082F015576000
+program_id	010082F015576000
+
+# ---- App ----
+name	FATAL FRAME: Maiden of Black Water
+ipa	FatalFrameMOBW.ipa
+app_category	public.app-category.adventure-games
+pad_layout	full
+
+# ---- Versions ----
+build	v327680	1.0.5	main=8bfbf5b8a7098443eccb7b250592f251	subsdk0=84ad6bbd7473bf736132f417dc2e3932	sdk=9d4d47cf4d5162676ff65e81607d37aa
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	boot/character_common.dat
+zip_store	.mp4:.gspk:.metallib
+
+# ---- Memory ----
+# The NPDM declares no system resource (META +0x14 = 0): 4 GB block without virtual address memory.
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# ---- Presentation ----
+fps_hold	on
+
+# ---- Shader split ----
+shader_groups	/shader/=shader /post_effect/=post_effect
+shader_note	FATAL FRAME: Maiden of Black Water shaders

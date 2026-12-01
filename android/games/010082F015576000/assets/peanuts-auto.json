@@ -1,0 +1,10 @@
+{
+  "title_id": "010082F015576000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/FatalFrameMOBW",
+  "pack": "/sdcard/Games/FatalFrameMOBW/android-pack",
+  "save": "/sdcard/Games/FatalFrameMOBW/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

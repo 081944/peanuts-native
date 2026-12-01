@@ -1,0 +1,9 @@
+{
+  "slug": "ffmobw",
+  "label": "Fatal Frame: MOBW",
+  "icon": "ic_ffmobw",
+  "game": "/sdcard/Games/FatalFrameMOBW",
+  "pack": "/sdcard/Games/FatalFrameMOBW/android-pack",
+  "save": "/sdcard/Games/FatalFrameMOBW/save",
+  "pack_engine": "fake"
+}
