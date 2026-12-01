@@ -3181,6 +3181,36 @@ def unsized(d, where):
     print(f'[RED] {where}: a size-prefixed frame that did not open ({why}): the file is read as it is', flush=True)   # a container that stays closed holds its shaders unread
     return d
 
+def nxzr(d, where):
+    """Virtual Programming's eON Zstd-chunked container (magic 'NXZR', version 1; A Hat in Time's eONprecompiledShaders32.dat): header {magic, u32 ver, u64 raw_size, u32 chunk_size,
+    u32 nchunks, u64 reserved}, then (nchunks + 1) u64 absolute offsets bounding nchunks Zstd frames. Returns the concatenated decompressed bytes, or logs [RED] and returns d on error."""
+    if len(d) < 0x20: return d
+    magic, ver, raw_size, _chunk_size, nchunks, _pad = struct.unpack_from('<4sIQIIQ', d, 0)
+    if magic != b'NXZR' or ver != 1 or nchunks == 0:
+        print(f'[RED] {where}: unsupported NXZR header (ver={ver}, chunks={nchunks}): the file is read as it is', flush=True)
+        return d
+    tbl_end = 0x20 + (nchunks + 1) * 8
+    if tbl_end > len(d):
+        print(f'[RED] {where}: truncated NXZR offset table ({nchunks} chunks): the file is read as it is', flush=True)
+        return d
+    offs = struct.unpack_from(f'<{nchunks + 1}Q', d, 0x20)
+    zstd = zstd_mod()
+    out = bytearray()
+    try:
+        for i in range(nchunks):
+            s, e = offs[i], offs[i + 1]
+            if s < tbl_end or e < s or e > len(d):
+                raise ValueError(f'chunk {i} bounds [{s:#x}, {e:#x}) outside [{tbl_end:#x}, {len(d):#x}]')
+            out += zstd.decompress(d[s:e])
+    except (MemoryError, ImportError): raise
+    except Exception as e:
+        print(f'[RED] {where}: NXZR chunk did not open ({e}): the file is read as it is', flush=True)
+        return d
+    if len(out) != raw_size:
+        print(f'[RED] {where}: NXZR size header says {raw_size} bytes, decoded {len(out)}: the file is read as it is', flush=True)
+        return d
+    return bytes(out)
+
 def unity_program(code, where, stage=None):
     """Unity's Switch program code → [(stage, control, code)]; stage = the subprogram's stage from m_ParsedForm, which only the pre-2019.3 layout needs"""
     if len(code) >= 0x14 and code[0x10:0x14] == CTL_MAGIC:   # before 2019.3: 0x10 header + control section + code area, one stage
@@ -3953,6 +3983,7 @@ def plain_blob(path, rel, head):
     if d[:4] in (b'HCPS', b'xbc1', b'DRSM') or d[:8] == b'cmp\0zlib': return d, 'monolith'
     if d[:4] == b'RYHP' or d[8:12] == GFX_MAGIC: return d, 'phyre'
     if head[:4] != ZSTD_MAGIC and head[4:8] in (ZSTD_MAGIC, LZ4_FRAME_MAGIC): d = unsized(d, '/' + rel)
+    if d[:4] == b'NXZR': d = nxzr(d, '/' + rel)
     if d[:4] == b'Yaz0': d = yaz0(d, '/' + rel)
     return d, None
 
