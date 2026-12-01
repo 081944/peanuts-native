@@ -96,6 +96,48 @@ The focused patch registry/rewrite-key tests (9) and profile/docs tests (33) pas
 test processes. Their combined invocation fails Git-dependent documentation fixtures on this
 Windows environment; it is not claimed to pass.
 
+### GPU cost investigation (open)
+
+On 2026-12-01 the animated title scene ran below 60 FPS on Turnip R8 while the device exposed
+a 401 MHz maximum GPU frequency (680 MHz appears in its available frequency list). The present
+interval remained 1 and the cap 60. Slow windows had 23-28 ms GPU busy time and about 8-10 ms
+replay recording, without pipeline compilation stalls. This identifies a GPU bottleneck but
+does not establish which device policy imposed the frequency limit.
+
+GPU timestamps on a representative title frame with counted occlusion queries gave 27.80 ms:
+23.89 ms in render passes, 2.59 ms in compute and 1.25 ms in clears/copies. An independent run
+using a save copy and `DM_VK_OCCLUSION=0` still measured about 24 ms. Frame 25824 measured 23.90 ms:
+
+| Work identified by attachments | GPU time | Draws |
+|---|---:|---:|
+| 1280x720, B10G11R11 + A2B10G10R10 + depth/stencil | 5.79 ms | 1,094 |
+| 1280x720, A2B10G10R10 + depth/stencil | 5.85 ms | 1,191 |
+| 1920x1080 RGBA8 output passes | 3.58 ms | 63 |
+| 1024x1024 depth-only passes | 1.70 ms | 903 |
+| 1280x720 A2B10G10R10 without depth | 1.28 ms | 58 |
+| Compute, mostly key `6601414b49fb0a19` | 2.67 ms | 448 dispatches of that key |
+
+These attachment groups describe the measured work, not verified game-level pass names.
+The compute shader's application role remains unconfirmed. Other passes, transfers and timestamp
+gaps account for the remainder. Grouping used `DM_VK_GPUPROF_SPLIT=100000`, above the frame's draw
+count, to obtain pass-shape totals without adding per-draw splits. Disabling the 150-draw in-pass
+chunking reduced pass/submission counts but did not demonstrate a material GPU-time improvement.
+The scene is animated and its work changes over time; the query-on/off runs are not an identical
+captured-frame comparison and their difference is not an isolated query cost.
+
+The NX2Android reference enables asynchronous replay, disables its adaptive FPS governor and
+enables descriptor set splitting. Its saved settings use dock mode with SR off; its Vulkan
+backend writes a fixed samples-passed value rather than running real occlusion queries. Its
+older performance note also mentions GPU turbo and prime-core affinity, but those switches
+are absent from the later on-device env file. Different renderer implementations and scene
+workloads prevent attributing the regression to one missing setting. The current host already
+uses asynchronous replay; copying old switch names does not establish equivalent behavior.
+
+Temporary query/profiling overrides were removed after testing and the original save selection
+restored. No query bypass, lower resolution, device performance-mode change or GPU-clock change
+was retained. Next: compare an identical captured frame, inspect the expensive geometry shaders
+and output passes, and retain counted query semantics in a final optimization.
+
 Focused profile, documentation, packer, game-list, language and frontend checks ran 51 tests:
 passed, one skipped for a missing JVM test dependency. The complete Python suite was also attempted
 on Windows before correcting the environment/profile loader: 1,650 tests, 105 failures, 211 errors,
