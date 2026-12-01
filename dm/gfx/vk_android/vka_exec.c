@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { uint64_t serial; p_set_rt rt; int has_rt; p_scissor sc; int has_sc; int64_t copy_stride, copy_img_stride; int rc_skip; vka_dstate d; } qstate;   // what a queue keeps between submissions (d: the draw state, vka_draw.c)
+typedef struct { uint64_t serial; p_set_rt rt; tex_t rt_color[8], rt_depth; int has_rt; p_scissor sc; int has_sc; int64_t copy_stride, copy_img_stride; int rc_skip; vka_dstate d; } qstate;   // what a queue keeps between submissions (d: the draw state, vka_draw.c; rt_color/rt_depth: owned copies of OP_SET_RT snapshots so S.rt never dangles into reused command memory)
 static qstate S;
 enum { NQS = 8 };
 static qstate g_qs[NQS]; static int g_nqs;
@@ -162,7 +162,12 @@ void vka_rp_queue_activate(uint64_t serial) {
     if (S.serial == serial) return;
     int i = 0; while (i < g_nqs && g_qs[i].serial != S.serial) i++;
     if (S.serial) { if (i == g_nqs && g_nqs < NQS) g_nqs++; if (i < NQS) g_qs[i] = S; }
-    for (i = 0; i < g_nqs; i++) if (g_qs[i].serial == serial) { S = g_qs[i]; return; }
+    for (i = 0; i < g_nqs; i++) if (g_qs[i].serial == serial) {
+        S = g_qs[i];
+        for (int k = 0; k < S.rt.n && k < 8; k++) if (S.rt.color[k]) S.rt.color[k] = &S.rt_color[k];
+        if (S.rt.depth) S.rt.depth = &S.rt_depth;
+        return;
+    }
     memset(&S, 0, sizeof S); S.serial = serial;
 }
 void vka_rp_queue_forget(uint64_t serial) {
@@ -1452,9 +1457,81 @@ static void dlss_eval(const p_dlss *o) {
              iw, ih, sx, sy, ct->d.format, s->w, s->h, ow, oh, dx, dy, ot->d.format, d->w, d->h, o->reset, o->jitter[0], o->jitter[1], (unsigned long long)n);
 }
 
-static void not_yet(uint32_t op) {
-    g_stat_skipped++;
-    VRED_ONCE("DrawTexture (op %u) is not on Vulkan yet: skipped from now on", op);
+static void draw_tex(const p_draw_tex *c) {
+    if (S.rc_skip || !S.has_rt) return;
+    double dw = (double)c->d.x1 - (double)c->d.x0, dh = (double)c->d.y1 - (double)c->d.y0;
+    if (dw == 0.0 || dh == 0.0) return;
+    int tid = (int)(c->h & 0xfffff), sid = (int)(c->h >> 20);
+    unsigned sl = 0, sz0 = 0;
+    vka_img *s = vka_tex_id_draw_img(tid, g_cb, &sl, &sz0);
+    if (!s) { g_stat_skipped++; VRED_ONCE("DrawTexture: texture handle %#llx has no live texture", (unsigned long long)c->h); return; }
+    if (s->aspect != VK_IMAGE_ASPECT_COLOR_BIT || s->f.kind) { g_stat_skipped++; VRED_ONCE("DrawTexture: source format %#x (vk %d) is not float/unorm color", s->d.format, s->f.vk); return; }
+    if (S.d.color.blend_en) VRED_ONCE("DrawTexture with blending on (targets %#x): drawn without it", (unsigned)S.d.color.blend_en);
+    vka_tex_soft_copy(s, -1, g_cb);
+    if (!vka_img_lv(s, &sl) || sz0 >= s->layers) return;
+    uint32_t sw = 0, sh = 0; level_size(s, sl, &sw, &sh);
+    double srx = s->rsc && s->d.width ? (double)s->w / (double)s->d.width : 1.0, sry = s->rsc && s->d.height ? (double)s->h / (double)s->d.height : 1.0;
+    int want_lin = vka_samp_id_linear(sid);
+    VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, s->f.vk, &fp);
+    VkFilter fl = (want_lin && (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    for (int k = 0; k < S.rt.n && k < 8; k++) {
+        const tex_t *rt = S.rt.color[k]; if (!rt) continue;
+        uint32_t wm = (S.d.chmask.mask >> (4 * k)) & 0xf; if (!wm) continue;
+        if (wm != 0xf) VRED_ONCE("DrawTexture with partial channel mask %#x on target %d: drawn full RGBA", wm, k);
+        vka_img *d = vka_tex_get(rt, g_cb); if (!d) continue;
+        if (d->aspect != VK_IMAGE_ASPECT_COLOR_BIT || d->f.kind || d->f.bw > 1) { VRED_ONCE("DrawTexture: target %d (format %#x) not drawn", k, rt->d.format); continue; }
+        vka_tex_own(d, g_cb);
+        unsigned dl = S.rt.has_cview[k] && S.rt.cview[k].set_levels ? S.rt.cview[k].base_level : 0;
+        unsigned dz0 = S.rt.has_cview[k] && S.rt.cview[k].set_layers ? S.rt.cview[k].min_layer : 0;
+        vka_tex_soft_copy(d, (int)dl, g_cb);
+        if (!vka_img_lv(d, &dl) || dz0 >= d->layers) continue;
+        uint32_t tw = 0, th = 0; level_size(d, dl, &tw, &th);
+        double drx = d->rsc && d->d.width ? (double)d->w / (double)d->d.width : 1.0, dry = d->rsc && d->d.height ? (double)d->h / (double)d->d.height : 1.0;
+        double dx0 = (double)c->d.x0, dx1 = (double)c->d.x1, dy0 = (double)c->d.y0, dy1 = (double)c->d.y1;
+        double sx0 = (double)c->s.x0, sx1 = (double)c->s.x1, sy0 = (double)c->s.y0, sy1 = (double)c->s.y1;
+        // Clip destination rect against scissor and target bounds in guest coordinates, adjusting source proportionally
+        double cx0 = 0.0, cy0 = 0.0, cx1 = (double)(d->d.width >> (S.rt.has_cview[k] && S.rt.cview[k].set_levels ? S.rt.cview[k].base_level : 0));
+        double cy1 = (double)(d->d.height >> (S.rt.has_cview[k] && S.rt.cview[k].set_levels ? S.rt.cview[k].base_level : 0));
+        if (cx1 < 1.0) cx1 = 1.0; if (cy1 < 1.0) cy1 = 1.0;
+        if (S.has_sc) {
+            if ((double)S.sc.x > cx0) cx0 = (double)S.sc.x;
+            if ((double)S.sc.y > cy0) cy0 = (double)S.sc.y;
+            if ((double)S.sc.x + (double)S.sc.w < cx1) cx1 = (double)S.sc.x + (double)S.sc.w;
+            if ((double)S.sc.y + (double)S.sc.h < cy1) cy1 = (double)S.sc.y + (double)S.sc.h;
+        }
+        double rx0 = dx0 < dx1 ? dx0 : dx1, rx1 = dx0 < dx1 ? dx1 : dx0;
+        double ry0 = dy0 < dy1 ? dy0 : dy1, ry1 = dy0 < dy1 ? dy1 : dy0;
+        double ix0 = rx0 > cx0 ? rx0 : cx0, ix1 = rx1 < cx1 ? rx1 : cx1;
+        double iy0 = ry0 > cy0 ? ry0 : cy0, iy1 = ry1 < cy1 ? ry1 : cy1;
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        double tx0 = (ix0 - dx0) / dw, tx1 = (ix1 - dx0) / dw;
+        double ty0 = (iy0 - dy0) / dh, ty1 = (iy1 - dy0) / dh;
+        double bsx0 = sx0 + (sx1 - sx0) * tx0, bsx1 = sx0 + (sx1 - sx0) * tx1;
+        double bsy0 = sy0 + (sy1 - sy0) * ty0, bsy1 = sy0 + (sy1 - sy0) * ty1;
+        int32_t isx0 = (int32_t)llround(bsx0 * srx), isx1 = (int32_t)llround(bsx1 * srx);
+        int32_t isy0 = (int32_t)llround(bsy0 * sry), isy1 = (int32_t)llround(bsy1 * sry);
+        int32_t idx0 = (int32_t)llround(ix0 * drx), idx1 = (int32_t)llround(ix1 * drx);
+        int32_t idy0 = (int32_t)llround(iy0 * dry), idy1 = (int32_t)llround(iy1 * dry);
+        if (isx0 < 0) isx0 = 0; if (isx0 > (int32_t)sw) isx0 = (int32_t)sw;
+        if (isx1 < 0) isx1 = 0; if (isx1 > (int32_t)sw) isx1 = (int32_t)sw;
+        if (isy0 < 0) isy0 = 0; if (isy0 > (int32_t)sh) isy0 = (int32_t)sh;
+        if (isy1 < 0) isy1 = 0; if (isy1 > (int32_t)sh) isy1 = (int32_t)sh;
+        if (idx0 < 0) idx0 = 0; if (idx1 > (int32_t)tw) idx1 = (int32_t)tw;
+        if (idy0 < 0) idy0 = 0; if (idy1 > (int32_t)th) idy1 = (int32_t)th;
+        if (idx1 <= idx0 || idy1 <= idy0 || isx0 == isx1 || isy0 == isy1) continue;
+        VkImageBlit r = {
+            .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, sl, sz0, 1},
+            .srcOffsets = {{isx0, isy0, 0}, {isx1, isy1, 1}},
+            .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, dl, dz0, 1},
+            .dstOffsets = {{idx0, idy0, 0}, {idx1, idy1, 1}},
+        };
+        vk.vkCmdBlitImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, fl);
+        vka_img_color_written(d, dl); g_stat_ops++;
+        vka_barrier(g_cb);
+        { static _Atomic int once; if (!atomic_exchange(&once, 1))
+            VLOG("DrawTexture: first case %gx%g texels of %ux%u (vk %d) → %gx%g pixels of target %d (%ux%u, vk %d, %s)",
+                 c->s.x1 - c->s.x0, c->s.y1 - c->s.y0, sw, sh, s->f.vk, dw, dh, k, tw, th, d->f.vk, fl == VK_FILTER_LINEAR ? "linear" : "nearest"); }
+    }
 }
 static int rc_known(uint64_t a, uint64_t *v) {   // a counter at a: 1 = known (*v), 0 = unknown (the condition draws; Render conditions, above)
     const rc_ent *e = rcm_find(a);
@@ -1775,7 +1852,14 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
         case OP_CLEAR_BUF: mdx_write(); if (g_cb) { const p_clear_buf *cb = a; vka_rw_pre(g_cb); buf_fill(cb->addr, cb->size, cb->value); vka_barrier(g_cb); vka_rw_point(g_cb, 'f', 0, cb->value, cb->addr); } break;
         case OP_COPY_B2B: mdx_write(); if (g_cb) { uint64_t s_, d, n; memcpy(&s_, a, 8); memcpy(&d, (const uint8_t *)a + 8, 8); memcpy(&n, (const uint8_t *)a + 16, 8); vka_rw_pre(g_cb); buf_copy(s_, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'c', 0, s_, d); } break;
         case OP_UPDATE_UB: mdx_write(); g_n_ub++; if (g_cb) { uint64_t d, n; memcpy(&d, a, 8); memcpy(&n, (const uint8_t *)a + 8, 8); if (!vka_rp_ub_defer(d, n, (const uint8_t *)a + 16)) { vka_rp_end(); vka_ub_flush(); vka_disp_settle(g_cb); /* PEANUTS: flush outside-pass UBs and settle dispatches before fallback */ vka_rw_pre(g_cb); buf_update((const uint8_t *)a + 16, d, n); vka_barrier(g_cb); vka_rw_point(g_cb, 'u', 0, n, d); } } break;
-        case OP_SET_RT: S.rt = *(const p_set_rt *)a; S.has_rt = 1; break;
+        case OP_SET_RT: {
+            S.rt = *(const p_set_rt *)a;
+            for (int k = 0; k < S.rt.n && k < 8; k++)
+                if (S.rt.color[k]) { S.rt_color[k] = *S.rt.color[k]; S.rt.color[k] = &S.rt_color[k]; }
+            if (S.rt.depth) { S.rt_depth = *S.rt.depth; S.rt.depth = &S.rt_depth; }
+            S.has_rt = 1;
+            break;
+        }
         case OP_SCISSOR: S.sc = *(const p_scissor *)a; S.has_sc = 1; break;
         case OP_COPY_STRIDE: { const p_copy_stride *cs = a; if (cs->image) S.copy_img_stride = cs->stride; else S.copy_stride = cs->stride; break; }
         case OP_CLEAR_COLOR: if (!S.rc_skip && g_cb) clear_color(a); break;
@@ -1794,7 +1878,7 @@ static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk ho
                           vka_draw(&S.d, &S.rt, S.has_rt, &S.sc, S.has_sc, NULL, draw_idx_rec(a, h.size, &t)); oq_lost(sk); } else if (!S.rc_skip && g_oq_count) g_oq_lost++; break;
         case OP_DISPATCH: mdx_write(); if (!S.rc_skip && g_cb) vka_dispatch(&S.d, a); break;
         case OP_TF_STATE: vka_tf_state(a, g_cb); break;   // PEANUTS: transform feedback's byte counts, and what was captured copied out at End / Pause (vka_tf.c); the state itself: vka_state_op above
-        case OP_DRAW_TEX: not_yet(h.op); if (!S.rc_skip && g_oq_count) { g_oq_lost++; g_oqs_skip++; } break;
+        case OP_DRAW_TEX: if (g_cb) draw_tex(a); break;
         default: break;   // state: taken by vka_state_op above
         }
         if (g_rcl) rcl_op(h.op, a);

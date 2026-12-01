@@ -494,6 +494,8 @@ int vka_tex_id_class(int id);                       // the numeric class of text
 int vka_tex_id_class_rec(int id);                   // the same, memoized for the recording thread (by the ID's registration version)
 VkSampler vka_samp_id_rec(int id, VkFormat view_fmt);   // PEANUTS: direct combined sampler for this view; UNDEFINED = separate sampler; NULL = not registered
 VkSampler vka_samp_default(void);                   // the sampler an unbound sampler slot reads with (nearest, clamp to edge)
+vka_img *vka_tex_id_draw_img(int id, VkCommandBuffer cb, unsigned *base_level, unsigned *base_layer);   // PEANUTS: texture ID id's image and view base level/layer for DrawTexture
+int vka_samp_id_linear(int id);                     // PEANUTS: 1 when registered sampler ID id uses linear filtering, 0 for nearest or unregistered
 
 // ---------- Shaders (vka_shader.c) ----------
 // The game's Vulkan shader library, <pack>/shaders/v-<DMSH_VK_CHAIN>/dmsh_vk.lib (DM_VK_SHLIB overrides the path), loaded at the first program the replay resolves.
