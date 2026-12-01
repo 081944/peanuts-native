@@ -117,6 +117,18 @@ The owner confirmed the second candidate displays normally in the Ada submarine 
 python scripts/port_re6_qipao_mod.py --pc-mod "$QIPAO_PC_MOD" --switch-romfs "$SWITCH_ROMFS" --model-editor "$EDITOR_SOURCE" --texconv "$TEXCONV" --out "$NEW_QIPAO_OUTPUT"
 ```
 
+### Runtime costume switching feasibility (2026-12-01, open)
+
+The two validated overlays do not establish live switching. `hle_fs.c` copies `DM_ROMFS_OVERLAY` into the mount when the game mounts RomFS; changing an environment line later does not replace that mount's paths or the game's already loaded resources. File redirection and rebuilding a live player model are separate operations.
+
+Existing Android infrastructure can observe guest functions: `probe.c` installs the trap handler and supports `DM_DEVTOOLS=1` with `DM_PROBE_LIVE`. This is an observation mechanism, not a verified RE6 costume-change API. The update main build `061d2a06cd700785e987c42ce2d72231` contains distinct `uPl06AdaA` and `uPl06AdaOmake00` registrations, with string-reference instructions at `main+0xb31b4` and `main+0xb3334`. Disassembly shows class-registration setup at those references; they are **not** identified reload functions and must not be called as such. The module exports only 19 defined dynamic symbols, none identifying the required model-change API.
+
+Community source inspected: [RE6 SideLoader](https://github.com/Dimcirui/RE6-SideLoader), commit `96f5c76fd4575ee1e80d50a388b1dc0348264e16`, particularly `src/hooks.cpp` and `src/loose.cpp`. It hooks Windows file imports and the archive resource load path; it does not demonstrate a Switch player rebuild or immediate costume switch. PC executable addresses and Windows IAT hooks cannot be used as Switch ARM64 call targets. No existing ready-to-use Switch runtime costume hook was verified in this search.
+
+The replacement body and white dress use 51 and 48 bones respectively, and have different material/texture and chain-physics sets. A complete switch must coordinate body, hands, model/material references, animation bindings and chain state on the game thread, with asynchronous resource completion and a safe lifetime for the old resources. Switching a GPU buffer or model pointer alone is not a supported implementation. Candidate variants also need distinct resource identities or explicit engine cache/lifetime handling, since both current overlays replace the same base paths.
+
+The next experiment is read-only tracing of the normal Ada creation/resource-load and release sequence, keyed to this build. After identifying and verifying an engine rebuild request, first test a queued change at a natural model-reload boundary, then a live game-thread rebuild that preserves player state. No hook, actor-pointer write, APK modification or new phone run was performed for this feasibility check. Immediate in-scene switching remains unimplemented and unverified.
+
 ## Open
 
 - Gameplay was exercised briefly with existing saves; full campaign progression, save round trips and the movie path remain unverified.
