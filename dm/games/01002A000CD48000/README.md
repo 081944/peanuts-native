@@ -135,6 +135,31 @@ The next experiment is read-only tracing of the normal Ada creation/resource-loa
 
 The requested interaction is a lower-screen touch during Ada campaign play, with an immediate change in the current scene and preserved player state. The existing companion Presentation and runtime supply the lower-screen UI. On this native host, `Settings::IsNceEnabled()` is always true and `pnrt_stubs.cpp` rejects generic Call/Sequence actions; a companion button cannot call an arbitrary guest function through that bridge. Format-2 load plans do support a separately allocated ARM64 guest helper, verified main patches and a mailbox (`peanuts_helper.cpp`, `mod_load_plan.h`). This offers an existing route for a game-thread request once the RE6 lifecycle entry and its ABI have been verified; no helper or costume button has been installed yet.
 
+### Dedicated MOD release (2026-12-01, verified)
+
+The signed, non-debuggable `dev.nxnative.android.re6` release (`1.0.2-mods.1`, version code `20261201`) built with `assembleRelease` and `lintRelease` and auto-launched successfully after integrating the shared trusted auto-launch fix. Both accepted overlays are installed beneath the portable game's `mods/`, with disabled manifests and a catalog declaring the original costume as default. All twelve deployed ARC hashes match their accepted conversion outputs. The owner entered Ada gameplay and confirmed the original costume. This verifies release deployment and the default costume; live switching remains open.
+
+The previous dedicated test APK was uninstalled after backing up its APK, private data and full external test tree. Every external test-file hash was checked against the backup. Sixteen test-save directories were moved intact into the game's `backups/` directory and verified before removing the old test root. The formal save was retained. Build and library recipes are in [the toolkit guide](mod_port/README.md#package-a-game-local-library-and-release-apk). No system-driver test was performed, as requested by the owner.
+
+### Ada lifecycle map (2026-12-01, static analysis only)
+
+For main build `061d2a06cd700785e987c42ce2d72231`, apply the ELF dynamic table's `R_AARCH64_RELATIVE` addends before inspecting vtables: the raw NSO pointer slots are zero. Class registration writes the preceding class's DTI vtable before registering the next name; verify mappings by the returned resource paths to avoid an adjacent-class error.
+
+| Item (main-relative offsets) | `uPl06AdaA` | `uPl06AdaOmake00` |
+|---|---|---|
+| DTI descriptor | `0x2920830` | `0x29208d8` |
+| Allocation factory (unit size `0x5e00`) | `0xb4ba60` | `0xb4b4f0` |
+| Unit vtable | `0x26a77c8` | `0x26a6328` |
+| Resource-list getter (slot `+0x150`) | `0xb4bbf0` | `0xb4b680` |
+| Resource list | `0x26a7cd8` | `0x26a6838` |
+| Resource-count getter (slot `+0x158`) | `0xb4bc00` | `0xb4b690` |
+| Resource count (not costume ID) | 28 | 29 |
+| First model resource | `data/chara/pl/pl0600/model/pl0600` | `data/chara/pl/pl0600/model/pl0690` |
+
+Ada's normal resource setup method (vtable slot `+0x30`) is `main+0xbcbd70`; it calls `main+0x4535a0` at `main+0xbcbe6c` with the unit in `x0`, resource list in `x1`, and count in `w2`. That loader iterates 16-byte resource entries and invokes unit virtual slots `+0x160` and `+0x180`. These are static lifecycle observations, not verified live-reload APIs. Reset, release, animation/hands/physics rebinding and game-thread dispatch remain unverified. Do not invoke a factory or loader on the live actor based on these offsets alone.
+
+`DM_PROBE` observation trampolines borrow `x16` and cannot replay PC-relative first instructions. In particular the resource-list getters start with `adrp` and are unsuitable probe sites. Verify entry instructions and gate the build before preparing a bounded trace.
+
 ### Startup black interval: file check (2026-12-01, open)
 
 The owner reported an initially black picture with sound, followed by the title picture. A startup run with no automated button input eventually displayed the complete logo and `PRESS ANY BUTTON`; the screenshot was too late to capture the reported black interval. The root cause remains unverified.

@@ -102,6 +102,20 @@ Run names allow ASCII letters, digits, dots, underscores and hyphens. Each run g
 
 The existing converter `report.json` formats remain unchanged. `toolkit-run.json` is a separate versioned envelope. `layout-validation.json` checks each changed or newly included ordinary power-of-two, single-image BC4/BC5/BC3 texture against the independent C decoder, including mip offsets and bytes. Unsupported resources are listed explicitly; they are not counted as checked. Each archive's SHA-256 is included. An existing validation report is refused. Offline verification never sets `device_verified` to true.
 
+## Package a game-local library and release APK
+
+After conversion and validation, prepare a new external library directory:
+
+```powershell
+python -X utf8 scripts/prepare_re6_mod_library.py --ada-output <accepted-ada-output> --qipao-output <accepted-qipao-output> --out <new-library-directory>
+```
+
+The packager checks the exact five/seven archive sets against their conversion reports before creating output. It copies the overlays into `ada-replacement/romfs/` and `qipao-white/romfs/`, writes disabled `mod.json` manifests and a hash catalog, and refuses an existing output. Copy the resulting contents into the portable game's `mods/` directory. Both variants remain disabled, so the default is the original costume. The catalog explicitly reports `live_switch_available: false`; this library does not implement an immediate costume change.
+
+Build the dedicated signed release with `python -X utf8 scripts/build_re6_release.py`. Set `JAVA_HOME` and `ANDROID_HOME` for the local Android toolchain. The ignored `.local/signing/release.json` supplies `store_file`, `key_alias` and `store_password`; a relative keystore path resolves beside that config. Signing credentials go to Gradle through environment variables. The wrapper runs `assembleRelease` and `lintRelease`, then copies the APK into the ignored `android/games/01002A000CD48000/out/re6.apk`. It uses package `dev.nxnative.android.re6`, label `Resident Evil 6`, the generic native host and the existing mod runtime. Use `--version` and `--version-code` for subsequent releases; keep the existing release keystore for updates. Never commit the signing config, keystore or APK.
+
+Focused library verification: `python -X utf8 -m unittest dm.tools.tests.test_re6_mod_library`.
+
 ## Dependency maintenance and licenses
 
 The Model Editor subset is an initial documented vendor import at commit `7d8add95b7cd583be1c88280b91552b4302ecc25`. The files are unmodified and checked individually against `dependencies.lock.json`. It includes only the package initializers and the three used core modules: `mod211`, `tex` and `vertex`. The upstream `LICENSE`, `NOTICE.md` and `LICENSES` attribution files are retained. This subset is GPL-3.0-or-later; the repository's top-level MIT license does not relicense it. Preserve the upstream license obligations when distributing software incorporating this dependency.
