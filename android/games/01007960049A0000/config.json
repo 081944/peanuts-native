@@ -1,0 +1,9 @@
+{
+  "slug": "bayonetta2",
+  "label": "Bayonetta 2",
+  "icon": "ic_bayonetta2",
+  "game": "/sdcard/Games/Bayonetta2",
+  "pack": "/sdcard/Games/Bayonetta2/android-pack",
+  "save": "/sdcard/Games/Bayonetta2/save",
+  "pack_engine": "fake"
+}

@@ -1,0 +1,10 @@
+{
+  "title_id": "01007960049A0000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/Bayonetta2",
+  "pack": "/sdcard/Games/Bayonetta2/android-pack",
+  "save": "/sdcard/Games/Bayonetta2/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

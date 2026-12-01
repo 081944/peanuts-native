@@ -41,3 +41,8 @@ The work folder's `run/route.sh <run> [secs]` boots on a fresh save and presses 
 
 - Not checked: 13 Sentinels and Catherine: Full Body's CPKs with the new reader (no files on the drives), and the clear fix in other games beyond the unit tests.
 - AGENTS.md still calls Mario Kart 8 Deluxe's SDK 4.4.0 "the oldest SDK so far"; this game's SDK 3.6.0 is older.
+
+## Android dedicated APK
+
+- **Configuration:** `android/games/01007960049A0000/` builds `dev.nxnative.android.bayonetta2` (`Bayonetta 2`), using the shared host, bundled Turnip, rounded-square control icon (`ic_bayonetta2`), and game-local paths under `/sdcard/Games/Bayonetta2` (`android-pack`, `save`, `RomFS`, `updates/131072/exefs`, seeded language `zh-Hans`).
+- **Verification (2026-12-01):** `pack_android.py` rewrote `main`, `subsdk0`, and `sdk` and built all 1,856 shaders (1,547 pixel, 309 vertex; 1,864 SPIR-V modules, all valid for `spirv-val`, Vulkan chain `c1eff1d2d8c1`, inputs `6efa68b0b979`). On an Adreno 740 with bundled Turnip (Mesa 26.0.0-devel, driver ID 18), the dedicated debug APK reached the rendered title screen (`PRESS ANY BUTTON`) at 60.0 fps (`interval 1 100 %`, over 2,100 frames) with `DM_LANG=zh-Hans` and `DM_SAVE=/sdcard/Games/Bayonetta2/save`. Both existing save files retained their SHA-256 hashes, and the app was force-stopped afterwards. The system driver and gameplay past the title screen were not tested.
