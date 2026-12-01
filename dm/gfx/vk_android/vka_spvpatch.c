@@ -1802,4 +1802,50 @@ done:
     return o.w;
 }
 #undef QX_OP
+
+uint32_t *vka_spv_aces_floor(const uint32_t *w, size_t nw, size_t *out_nw, int *sites) {
+    if (sites) *sites = 0;
+    if (nw < 5 || w[0] != 0x07230203u) return NULL;
+    uint32_t bound = w[3], t_f32 = 0, zero_id = 0;
+    int has_mid = 0, has_log2 = 0, nmax0 = 0;
+    size_t first_fn = nw;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffffu, len = w[i] >> 16;
+        if (!len || i + len > nw) return NULL;
+        if (op == OpTypeFloat && len == 3 && w[i + 2] == 32) t_f32 = w[i + 1];
+        else if (op == 43 /* OpConstant */ && len == 4 && t_f32 && w[i + 1] == t_f32) {
+            if (w[i + 3] == 0x3ed3c1dcu) has_mid = 1;       // ACEScc_MIDGRAY (0.4135884f)
+            else if (w[i + 3] == 0x00000000u) zero_id = w[i + 2];
+        } else if (op == OpFunction && first_fn == nw) first_fn = i;
+        else if (op == OpExtInst && len >= 6) {
+            uint32_t ext = w[i + 4];
+            if (ext == 29 /* Log2 */) has_log2 = 1;
+            else if ((ext == 40 /* FMax */ || ext == 80 /* NMax */) && len == 7 && t_f32 && w[i + 1] == t_f32 && zero_id && (w[i + 5] == zero_id || w[i + 6] == zero_id)) nmax0++;
+        }
+        i += len;
+    }
+    if (!t_f32 || !has_mid || !has_log2 || !zero_id || !nmax0 || first_fn == nw) return NULL;
+    size_t out_n = nw + 4;
+    uint32_t *o = malloc(out_n * sizeof *o);
+    if (!o) return NULL;
+    uint32_t eps_id = bound;
+    memcpy(o, w, first_fn * sizeof *o);
+    o[3] = bound + 1;
+    o[first_fn + 0] = (4u << 16) | 43u;   // OpConstant %float %eps_id 2^-16
+    o[first_fn + 1] = t_f32;
+    o[first_fn + 2] = eps_id;
+    o[first_fn + 3] = 0x37800000u;        // 0.0000152587890625f (2^-16, ACEScc black floor)
+    memcpy(o + first_fn + 4, w + first_fn, (nw - first_fn) * sizeof *o);
+    for (size_t i = first_fn + 4; i < out_n;) {
+        uint32_t op = o[i] & 0xffffu, len = o[i] >> 16;
+        if (op == OpExtInst && len == 7 && o[i + 1] == t_f32 && (o[i + 4] == 40u || o[i + 4] == 80u)) {
+            if (o[i + 5] == zero_id) o[i + 5] = eps_id;
+            if (o[i + 6] == zero_id) o[i + 6] = eps_id;
+        }
+        i += len;
+    }
+    if (out_nw) *out_nw = out_n;
+    if (sites) *sites = nmax0;
+    return o;
+}
 // PEANUTS end
