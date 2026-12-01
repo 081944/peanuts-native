@@ -105,6 +105,18 @@ The owner authorized the separate debug application ID `dev.nxnative.android.re6
 
 The isolated debug APK was built successfully with `assembleDebug`, `-PnxGames=01002A000CD48000`, `-PnxGenericHost=true`, `-PnxPackEngine=fake`, and `-PnxApp=re6modtest`. This source revision's generic debug resource set needs an ignored build-local init script that adds `src/peanuts/res` to the **debug** resources for `ic_close`; adding it to main instead duplicates resources. This is a local build recipe, not a shared launcher fix or a release APK validation. Android lint was not run for this test APK.
 
+### QiPaoBai native-costume port
+
+`scripts/port_re6_qipao_mod.py` reuses the original Switch Omake00 dress as its material/skeleton reference. The PC replacement body has 48 bones and 96 meshes; its skeleton matches that reference, and its 1,244-byte CTC file is identical to the Switch dress's. Both replacement hands also match the native dress hand skeletons. This avoids inventing a PC MRL 33 to Switch MRL 36 translator: the output retains native Switch dress and hand materials, deformation/lookup textures and chain physics, then converts the PC model geometry and twelve ordinary 2D textures with the validated Ada pipeline. The native deformation and lookup resources are reused, not claimed to be converted from PC.
+
+Seven archives carry the body/menu, both hands and three texture sets. Required dress textures are added with their exact native resource names; original head resources and unrelated compressed entries remain. The first device candidate rendered a floating head: the added names had been folded to lowercase, and the runtime tried and failed to find the material's `_BM`, `_NM`, `_MM` and `_MVTF` texture paths as loose files. A controlled second candidate changed only the added resource spelling, preserving the native case. The body and white dress then appeared; the missing dress-resource lines disappeared. Keep case-folded dictionary keys separate from the stored archive names.
+
+The owner confirmed the second candidate displays normally in the Ada submarine opening on Turnip R8. Screenshots show the white dress, arms, hands and normal head. The sampled gameplay log reached about 7,200 frames, reported 60 fps in its latest pacing window, and contained no unexpected error group; pipeline compilation still caused initial long frames. The game was force-stopped after checking. Twelve focused unit tests passed, including preservation of unrelated streams when adding resources and a regression for native resource spelling. An independent C decoder verified all 117 converted mip levels and their target offsets. This is opening-scene visual validation, not full cloth-physics, campaign, damage-state, cutscene or LOD coverage. System-driver testing was skipped at the owner's request, and no physical Switch was tested.
+
+```sh
+python scripts/port_re6_qipao_mod.py --pc-mod "$QIPAO_PC_MOD" --switch-romfs "$SWITCH_ROMFS" --model-editor "$EDITOR_SOURCE" --texconv "$TEXCONV" --out "$NEW_QIPAO_OUTPUT"
+```
+
 ## Open
 
 - Gameplay was exercised briefly with existing saves; full campaign progression, save round trips and the movie path remain unverified.

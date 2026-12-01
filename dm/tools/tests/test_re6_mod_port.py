@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import struct
+import sys
 import tempfile
 import unittest
 import zlib
@@ -10,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("re6_mod_port", ROOT / "scripts/port_re6_ada_mod.py")
 port = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(port)
+sys.path.insert(0, str(ROOT / "scripts"))
+import port_re6_qipao_mod as qipao
+sys.path.pop(0)
 
 
 class Archive(unittest.TestCase):
@@ -49,6 +53,31 @@ class Archive(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 port.write_new(p, b"replacement")
             self.assertEqual(p.read_bytes(), b"original")
+
+    def test_costume_additions_keep_unrelated_streams(self):
+        updates = {("resource", port.MODEL): b"new model",
+                   ("dress_texture", port.TEXTURE): b"new texture"}
+        data = qipao.merge_archive(self.entries, updates)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dress.arc"
+            p.write_bytes(data)
+            parsed = port.arc_read(p)
+        self.assertEqual(parsed[1], self.entries[1])
+        self.assertEqual(parsed[0][4], b"new model")
+        self.assertEqual(parsed[2][4], b"new texture")
+
+    def test_costume_rejects_truncated_resource_names(self):
+        with self.assertRaises(ValueError):
+            qipao.merge_archive(self.entries, {("x" * 64, port.TEXTURE): b"x"})
+
+    def test_costume_preserves_native_resource_spelling(self):
+        key = ("dress_bm", port.TEXTURE)
+        data = qipao.merge_archive(self.entries, {key: b"texture"}, {key: "Dress_BM"})
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dress.arc"
+            p.write_bytes(data)
+            parsed = port.arc_read(p)
+        self.assertEqual(parsed[-1][0].split(b"\0")[0], b"Dress_BM")
 
 
 class PackedColour(unittest.TestCase):
