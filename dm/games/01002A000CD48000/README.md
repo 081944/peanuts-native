@@ -28,6 +28,55 @@ Neither is a game-specific branch: both are the existing readers accepting one m
 - **Resolved, 2026-11-30:** immediate exit while loading `system\\app_shader\\AppShaderPackage`, followed by the SDK's `Break` at `sdk+0x371744`. The file was NXZR-compressed but the host returned the stored bytes with decompression disabled by default. See [NXZR files exposed as compressed bytes](../../../docs/reference/packing.md#nxzr-files-exposed-as-compressed-bytes). Updated test APKs reached the frame loop on Thor with Turnip R8, the 80,274-shader library and NXZR decoding enabled by default. A session using the game's own `save` directory ran over 11,000 frames around 60 fps without an unexpected error group. Existing save data was preserved.
 - **Resolved default, 2026-11-30:** adaptive GPU control existed but was disabled by default. See [Fixed GPU floor by default](../../../docs/reference/frame-rate.md#fixed-gpu-floor-by-default-android). A fresh APK session with no adaptive environment override logged the auto controller, a released floor and 220 MHz at 59.9 fps in a light scene. Earlier live comparisons also observed 348 and 550 MHz. These are scene-dependent clock observations; charging and changing scenes prevent a quantified power-saving claim.
 
+## PC mod portability investigation (2026-12-01, open)
+
+The runtime bring-up above does not establish PC mod compatibility. No converted mod has been validated in game in this investigation. Start with existing MT Framework tools and references; RE Engine / Monster Hunter Rise resource conversion is a different pipeline.
+
+### Measured inputs
+
+The owner's migrated backup contains `YuanBan` (9 original PC ARC files, 21.6 MiB), `QiPaoBai` (110 ARC files, 612.6 MiB), and `RE6NudeADABak` (111 ARC files, 191.6 MiB). These names identify local input sets, not distributable assets. All nine original PC archives were compared with both mod sets by decompressed entry content; their entry sizes were checked against the ARC size mask. Scenario archives have no matching PC original in this backup and have not been classified.
+
+| Archive | QiPaoBai changed entries / additions | RE6NudeADABak changed entries / additions |
+|---|---|---|
+| `MenuAda.arc` | 4 / 0 (3 MOD, 1 CTC) | 1 / 0 (MOD) |
+| `uPl06AdaA.arc` | 2 / 0 (MOD, CTC) | 1 / 0 (MOD) |
+| `uPl06HandLeftAdaA.arc`, `uPl06HandRightAdaA.arc` | 1 / 0 each (MOD) | 0 / 0 each |
+| `uPl06HeadAdaA.arc`, `uPl06AcHeadAdaA.arc` | 0 / 0 each | 0 / 0 each |
+| `uPlTex0600_0.arc`, `_1.arc`, `_2.arc` | 33 / 30 each (5 MRL, 28 TEX changed) | 3 / 0 each (TEX) |
+
+Additions are included in changed counts. Counts are per archive, not unique resources across archives. A small installed footprint can therefore come from entry deltas rather than copying every PC archive.
+
+The extracted Switch update has matching archives under `nativeNXx64/arc/NX/`, whereas the PC backup uses `nativePC/arc/DX9/`. This is an observed path mapping for these archives, not a general platform conversion rule. The following pairs were sampled directly:
+
+| Resource | PC | Switch | Implication |
+|---|---|---|---|
+| ARC | Version 7, 0x50-byte entries | Version 7, 0x50-byte entries | Reuse an existing ARC reader/writer, preserving the Switch archive's unrelated entries. `uPl06AdaA.arc` has 87 PC entries versus 112 Switch entries. |
+| MOD | Version 211 (`0xD3`) | Version 211 (`0xD3`) | A shared version is promising but does not prove mesh, skeleton, material hash or vertex-layout compatibility. |
+| MRL | Version 33 in sampled PC material | Version 36 in sampled Switch material | PC material bytes cannot be assumed compatible; preserve the Switch material when possible and establish the differences before adding new materials. |
+| TEX | Version `0x9A` | Version `0xA1` | Requires a target-specific writer and payload layout, not just a renamed archive or patched version byte. Sampled Switch normal / mask / colour format IDs are `0x1F` / `0x19` / `0x2B`. |
+
+### Existing tools and source checks
+
+Sources were fetched and inspected on 2026-12-01; support claims below are scoped to the inspected documentation/code, not a successful local conversion.
+
+- [RE6 ARC Tool / ARC Studio](https://github.com/Dimcirui/RE6-ARC-Tool): PC ARC v7 extraction, integrity checking and repacking, preserving unchanged compressed streams; PC TEX/DDS write-back. Its [ARC implementation](https://github.com/Dimcirui/RE6-ARC-Tool/blob/HEAD/re6arc/arc.py) documents the size flags and 0x50-byte table. Candidate for container handling, not a demonstrated Switch TEX writer.
+- [RE6 Model Editor](https://github.com/Dimcirui/RE6-Model-Editor): MOD 211 import/export with a dependency-free core, plus MRL, CTC and CCL tools. The author reports extensive PC round-trip checks but explicitly lists missing in-game verification for exported resources. Its [TEX module](https://github.com/Dimcirui/RE6-Model-Editor/blob/HEAD/re6_model_editor/core/tex.py) explicitly handles PC TEX and builds version 154 (`0x9A`); it is not a Switch `0xA1` writer.
+- [RandomTBush's Capcom MT Framework Switch TEX script](https://github.com/RandomTBush/RTB-QuickBMS-Scripts/blob/master/Textures/CapcomMTFrameworkSwitch_TEX.bms): existing Switch TEX-to-DDS layout/format reference, including `0x19` as BC4, `0x1F` as BC5 and `0x2B` as BC3 sRGB. This is a decoder with stated limitations, not a reverse converter; validate its output on RE6 samples and verify every mip before deriving a writer.
+- [RevilLib toolset](https://github.com/PredatorCZ/RevilLib/blob/master/toolset/README.md): ARC extraction/creation and MT Framework TEX-to-DDS with an explicit `NSW` platform option. [Its texture implementation](https://github.com/PredatorCZ/RevilLib/blob/master/src/tex.cpp) applies NX tiling and distinguishes PC/NSW normal-map formats, but the inspected loader dispatch does not register `0xA1`. Test support first; do not promise RE6 Switch conversion from the platform option alone. The older [RevilToolset](https://github.com/PredatorCZ/RevilToolset) is archived and directs development to RevilLib.
+- [Albam](https://github.com/Brachi/albam): reusable MT Framework format definitions and Blender import/export reference; also credited by RE6 Model Editor. Check the precise resource variant before adopting a parser/exporter.
+- [re6-recomp](https://github.com/MithrandirTheBrave/re6-recomp) credits PC mod import, but its inspected [PcLooseMod.java](https://github.com/MithrandirTheBrave/re6-recomp/blob/HEAD/android/java/io/github/iamwilmar/mhriseport/PcLooseMod.java) recognizes `natives/STM` to `natives/NSW` and explicitly references Rise 16.0.1. This inherited feature does not establish RE6 `nativePC` ARC conversion.
+
+### Next experiments and acceptance gates
+
+1. Use the existing ARC tooling to inventory entry deltas and references, rather than transplant complete PC archives. Finish classifying scenario files only after the character path works. Keep game assets and scratch tools in the dump's work directory.
+2. Prove a Switch archive no-op round trip: preserve every decompressed entry, order, type, flags and all unrelated Switch resources; verify archive integrity, then verify menu and gameplay loading. The host also supports NXZR-wrapped files; distinguish the outer storage wrapper from the inner ARC/TEX formats before changing a deployed asset.
+3. Prove one texture replacement using an original Switch material and model. Decode a known original Switch TEX with an existing reference, compare dimensions, channels, format and mip offsets, then implement only the missing `0xA1` write-back/layout path. PC normal/mask pixels may require conversion to BC5/BC4 and channel interpretation; copying PC BC3/BC1 payloads with the same format byte is insufficient. Gate on offline decode comparison and an in-game visual check.
+4. Verify MOD 211 compatibility with the existing editor/core and target skeleton/material IDs before testing a replacement mesh. A same-version header alone is not the gate. Use a resource with unchanged material dependencies first.
+5. Port `QiPaoBai` after the simpler path passes. It adds 30 entries to each sampled texture archive and changes material references and chain physics; resolve new textures, MRL 33-to-36 compatibility, skeleton/weights and CTC dependencies explicitly. Do not replace the target's material library or physics wholesale without validation.
+6. Package only validated deltas through the runtime's existing mod mechanism after checking its overlay rules. Also maintain a standard Switch RomFS layout when targeting a real Switch. Test menu and campaign copies of Ada, head/hands, cutscenes, LOD changes and costumes; use the test APK, copied saves, both system and Turnip drivers, then force-stop it.
+
+The attached Android device was `unauthorized` during this investigation, so no device run or mod-installation claim is made. The milestone is one verified texture and one verified mesh in game before attempting the entire costume or batch scenario replacement.
+
 ## Open
 
 - Gameplay was exercised briefly with existing saves; full campaign progression, save round trips and the movie path remain unverified.
