@@ -29,17 +29,8 @@ final class AutoLaunch {
     /** @return true when this launch was filled from the per-game config */
     static boolean fill(Context c, Intent i) {
         if (i.hasExtra("game")) return false;
-        String json;
-        try (InputStream in = c.getAssets().open(CONFIG)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            json = out.toString(StandardCharsets.UTF_8.name());
-        } catch (IOException e) {
-            return false;
-        }
         try {
-            JSONObject o = new JSONObject(json);
+            JSONObject o = read(c);
             String game = o.optString("game", "");
             if (game.isEmpty()) return false;
             String pack = o.optString("pack", "");
@@ -54,6 +45,33 @@ final class AutoLaunch {
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** Seeds a dedicated edition's language once, after its portable settings are available. */
+    static void seedLanguage(Context c, String titleId) {
+        try {
+            JSONObject o = read(c);
+            if (!titleId.equals(o.optString("title_id", ""))) return;
+            String code = o.optString("language", "");
+            if (!java.util.Arrays.asList(GameLanguage.CODES).contains(code)) return;
+            String marker = "auto_language_seeded@" + titleId;
+            android.content.SharedPreferences prefs = Prefs.of(c);
+            if (prefs.getBoolean(marker, false)) return;
+            // Preserve an existing choice. The marker also preserves a later return to Phone language.
+            if (Prefs.gameLang(c, titleId) == null) Prefs.gameLang(c, titleId, code);
+            prefs.edit().putBoolean(marker, true).commit();
+        } catch (Exception e) {
+            // Generic APKs have no per-game config. An unavailable settings folder is checked at launch.
+        }
+    }
+
+    private static JSONObject read(Context c) throws Exception {
+        try (InputStream in = c.getAssets().open(CONFIG)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return new JSONObject(out.toString(StandardCharsets.UTF_8.name()));
         }
     }
 

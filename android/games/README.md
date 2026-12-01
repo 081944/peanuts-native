@@ -156,6 +156,11 @@ Values used by the RE6 APK:
 `game`, `pack` and `save` are also in `peanuts-auto.json`; the runtime file is authoritative, and
 the build script checks that all three are present in both.
 
+`peanuts-auto.json` can also name `title_id` and `language` (a console language code such as
+`zh-Hans`). For the matching title, the first successful addition seeds that language when no
+language is saved. Existing choices and later changes, including Phone language, are preserved.
+Other games and APKs without these fields retain their normal language behavior.
+
 ## How the APK starts a game
 
 `MainActivity.onCreate` calls `AutoLaunch.fill(this, getIntent())` before its normal Intent handling.

@@ -526,6 +526,7 @@ public final class MainActivity extends Activity {
         File pack = p != null ? new File(p) : Folders.packFor(this, dir, id);
         if (pack == null) { error("No pack found for " + id + " next to " + game + "."); return; }
         if (!addWithPack(dir, id, pack)) return;
+        AutoLaunch.seedLanguage(this, id);
         String save = i.getStringExtra("save");
         if (save != null) Prefs.folder(this, "save_" + id,
                 SaveStore.same(new File(save), GameFile.defaultSave(dir, id)) ? null : new File(save).getPath());
