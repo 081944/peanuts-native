@@ -1,0 +1,10 @@
+{
+  "title_id": "0100C6F01C4F8001",
+  "language": "ja",
+  "game": "/sdcard/Games/MGSPW",
+  "pack": "/sdcard/Games/MGSPW/android-pack",
+  "save": "/sdcard/Games/MGSPW/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

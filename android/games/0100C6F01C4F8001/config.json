@@ -1,0 +1,9 @@
+{
+  "slug": "mgspw",
+  "label": "MGS Peace Walker",
+  "icon": "ic_mgspw",
+  "game": "/sdcard/Games/MGSPW",
+  "pack": "/sdcard/Games/MGSPW/android-pack",
+  "save": "/sdcard/Games/MGSPW/save",
+  "pack_engine": "fake"
+}
