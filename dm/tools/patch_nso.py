@@ -949,8 +949,14 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
         m = re.fullmatch(r'([wx]\d+), ([wx]\d+), #(0x[0-9a-f]+|\d+)', p.op_str) if p.mnemonic == 'and' else None
         if m and wname(m.group(1)) in idx and masked is None: masked = (wname(m.group(2)), int(m.group(3), 0), i); continue
         # A 64-bit check of the index bounds it as well (OCTOPATH TRAVELER 1.0.5 main+0x1676f30: cmp x22,#0x10; ...; b.hi; adrp x18 + add x18; mov x0,x18; ldrsw x18,[x0,x22,lsl #2];
-        # add x18,x18,x0, the base copied, so only far_base reads it); taken only in the last attempt, so sites that rewrote before come out the same
-        m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+)' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+)', p.op_str) if p.mnemonic == 'cmp' else None
+        # add x18,x18,x0, the base copied, so only far_base reads it); taken only in the last attempt, so sites that rewrote before come out the same.
+        # A conditional compare (World of Final Fantasy Maxima main+0x460768: cmp w18,#0; ccmp w13,#0xd,#2,ne; b.hi) bounds the index when its condition holds (forcing b.hi when not).
+        if p.mnemonic == 'cmp':
+            m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+)' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+)', p.op_str)
+        elif p.mnemonic == 'ccmp':
+            m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+), #(?:0x[0-9a-f]+|\d+), \w+' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+), #(?:0x[0-9a-f]+|\d+), \w+', p.op_str)
+        else:
+            m = None
         if not m: continue
         if wname(m.group(1)) in idx: cmp = p; break
         if masked:   # the checked register must be "the same source & the same mask", with the source unchanged up to the index's and
@@ -965,7 +971,7 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
             if cmp: break
     if not cmp and copy_first: cmp = check_before_copy(insl, ctx, ld, idx)
     if not cmp: return None
-    n = int(cmp.op_str.split('#')[1], 0) + 1
+    n = int(cmp.op_str.split('#')[1].split(',')[0], 0) + 1
     k = insl.index(ld); lo = page = None
     for p in reversed(insl[max(0, k - 256):k]):   # the writer chain of the table base
         _, w = p.regs_access()
