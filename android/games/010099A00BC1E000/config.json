@@ -1,0 +1,9 @@
+{
+  "slug": "re4",
+  "label": "Resident Evil 4",
+  "icon": "ic_re4",
+  "game": "/sdcard/Games/ResidentEvil4",
+  "pack": "/sdcard/Games/ResidentEvil4/android-pack",
+  "save": "/sdcard/Games/ResidentEvil4/save",
+  "pack_engine": "fake"
+}

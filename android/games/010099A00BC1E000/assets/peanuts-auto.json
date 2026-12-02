@@ -1,0 +1,10 @@
+{
+  "title_id": "010099A00BC1E000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/ResidentEvil4",
+  "pack": "/sdcard/Games/ResidentEvil4/android-pack",
+  "save": "/sdcard/Games/ResidentEvil4/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
