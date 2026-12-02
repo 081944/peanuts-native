@@ -37,3 +37,6 @@ mem_used	0x4800000
 # ---- Shader split ----
 shader_groups	/masterNX64/GxArchivedFile001.dat=gdat /nvn_shdump=runtime
 shader_note	World of Final Fantasy Maxima shaders (GDAT GLSLC + BILZ cache)
+
+# ---- Runtime ----
+present_interval	display
