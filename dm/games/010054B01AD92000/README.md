@@ -27,3 +27,8 @@ Nothing: no host change was needed.
 - Not run on the iPhone.
 - Only the merged 1.05 copy is extracted; the base game's own build IDs are not registered.
 - Tested only to the opening story scene: no battle, saving or loading yet.
+
+## Android dedicated APK
+
+- **Configuration:** `android/games/010054B01AD92000/` builds `dev.nxnative.android.unicornoverlord` (`Unicorn Overlord`), using the shared host, bundled Turnip, rounded-square control icon (`ic_unicornoverlord`), and game-local paths under `/sdcard/Games/UnicornOverlord` (`android-pack`, `save`, `RomFS`, `updates/262144/exefs`, seeded language `zh-Hans`).
+- **Verification (2026-12-02):** `pack_android.py` rewrote `main` and `sdk` (v262144 / display 1.05) and built all 1,725 shaders (1,111 pixel, 614 vertex; 1,725 SPIR-V modules, all valid for `spirv-val`, Vulkan chain `3ab42fe3d929`, inputs `95aeacede847`). On an Adreno 740 with bundled Turnip (Mesa 26.0.0-devel, driver ID 18), the dedicated debug APK rendered 1920×1080 opening logos at 59.7–59.8 fps (`interval 1 100 %`, over 1,766 frames, no unexpected `[RED]`/`UNIMPL`/`CRASH` lines) with `DM_LANG=zh-Hans` and `DM_SAVE=/sdcard/Games/UnicornOverlord/save`. The existing save file (`UCGLOBALDATA.DAT`) retained its SHA-256 hash, and the app was force-stopped afterwards. The system driver and gameplay past the opening logos were not tested.

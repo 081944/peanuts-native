@@ -1,0 +1,9 @@
+{
+  "slug": "unicornoverlord",
+  "label": "Unicorn Overlord",
+  "icon": "ic_unicornoverlord",
+  "game": "/sdcard/Games/UnicornOverlord",
+  "pack": "/sdcard/Games/UnicornOverlord/android-pack",
+  "save": "/sdcard/Games/UnicornOverlord/save",
+  "pack_engine": "fake"
+}

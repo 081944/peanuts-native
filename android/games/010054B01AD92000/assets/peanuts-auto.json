@@ -1,0 +1,10 @@
+{
+  "title_id": "010054B01AD92000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/UnicornOverlord",
+  "pack": "/sdcard/Games/UnicornOverlord/android-pack",
+  "save": "/sdcard/Games/UnicornOverlord/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
