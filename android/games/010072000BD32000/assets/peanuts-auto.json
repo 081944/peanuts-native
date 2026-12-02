@@ -1,0 +1,10 @@
+{
+  "title_id": "010072000BD32000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/WorldOfFinalFantasy",
+  "pack": "/sdcard/Games/WorldOfFinalFantasy/android-pack",
+  "save": "/sdcard/Games/WorldOfFinalFantasy/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

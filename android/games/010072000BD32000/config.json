@@ -1,0 +1,9 @@
+{
+  "slug": "woff",
+  "label": "World of Final Fantasy Maxima",
+  "icon": "ic_woff",
+  "game": "/sdcard/Games/WorldOfFinalFantasy",
+  "pack": "/sdcard/Games/WorldOfFinalFantasy/android-pack",
+  "save": "/sdcard/Games/WorldOfFinalFantasy/save",
+  "pack_engine": "fake"
+}
