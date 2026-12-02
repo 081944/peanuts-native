@@ -37,6 +37,15 @@ class Sources(unittest.TestCase):
         self.assertLess(body.index('i = gated(i);'), body.index('Ondevice.fromIntent'))
         self.assertIn('setIntent(gated(getIntent()))', s)
 
+    def test_dedicated_release_defaults_are_added_after_external_filtering(self):
+        s = (JAVA / 'main/java/dev/nxnative/android/MainActivity.java').read_text(encoding='utf-8')
+        cold = s[s.index('if (saved == null) {'):s.index('GpuGl.probe')]
+        self.assertLess(cold.index('setIntent(gated(getIntent()))'), cold.index('AutoLaunch.fill'))
+        self.assertLess(cold.index('AutoLaunch.fill'), cold.index('fromAllowedIntent(getIntent())'))
+        self.assertNotIn('fromIntent(getIntent())', cold)
+        external = s[s.index('private void fromIntent(Intent i) {'):s.index('private void fromAllowedIntent')]
+        self.assertLess(external.index('i = gated(i);'), external.index('fromAllowedIntent(i);'))
+
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
 class Gate(unittest.TestCase):

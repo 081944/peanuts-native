@@ -33,6 +33,14 @@ if (nxRelease && nxApp != 'peanuts') throw new GradleException('nxRelease builds
 def nxVersion = providers.gradleProperty('nxVersion').getOrElse('0.1-bringup')
 def nxVersionCode = providers.gradleProperty('nxVersionCode').getOrElse('1') as int
 def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
+// Local project identity, excluded from Git; explicit environment signing takes precedence as a set.
+def localSignFile = file('../../.local/signing/release.json')
+if ((nxLive || nxRelease) && !(signStore || signAlias || signPass) && localSignFile.isFile()) {
+    def localSign = new groovy.json.JsonSlurper().parse(localSignFile)
+    signStore = new File(localSignFile.parentFile, localSign.store_file as String).absolutePath
+    signAlias = localSign.key_alias
+    signPass = localSign.store_password
+}
 if ((nxLive || nxRelease) && !(signStore && signAlias && signPass && new File(signStore).isFile()))   // PEANUTS: nxRelease too
     throw new GradleException('nxLive and nxRelease need the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')   // PEANUTS: nxRelease too
 // PEANUTS begin: Android 12 support (upstream v0.3.41's -PnxMinSdk switch, groundwork there): the APK's minSdk is 31 (Android 12/12L) by default here, where
