@@ -75,6 +75,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | frame step floor 2 → 1 vsync, and its frame step | frame rate | blocked: frame-step stubs have no function-matched form yet | judgement | 1 | [Paper Mario: The Thousand-Year Door](../../dm/games/0100ECD018EBE000/README.md) | the game's own clock floor and step |
 | `build` → `game` | Grezzo's frame controller least and most extra vsyncs behind a fixed global (Link's Awakening) | frame rate | blocked: one build on hand | checked: main 909e904af78ac1b8 (1.1.0), where the row was found; another project describes the same bytes for 1.0.1 | 1 | [The Legend of Zelda: Link's Awakening](../../dm/games/01006BB00C6F0000/README.md) | the game's own frame controller: its clamp to the two bytes and the game manager's pointer are plain code a function fingerprint could find |
 | `build` → `game` | Grezzo's frame governor enable and last-frame-slow bytes at a fixed address (Echoes of Wisdom) | frame rate | blocked: one build on hand | checked: main 9f221e1afa65ba54 (1.1.0), where the row was found | 1 | [The Legend of Zelda: Echoes of Wisdom](../../dm/games/01008CF01BAAC000/README.md) | the game's own frame governor, rewritten since Link's Awakening (no least and most bytes): the game manager is a static object the frame task's code names, which a function fingerprint could find |
+| `build` → `game` | native 60 fps engine mode: SetFpsMode calls and mode clamp | frame rate | blocked: two builds registered; function fingerprint not added yet | checked: main 623d6c46537ca39a (1.3.1), ported from 1.3.0 (bca1a793e41a4836) and verified on device | 1 | [METAL GEAR SOLID: Peace Walker - Master Collection Version](../../dm/games/0100C6F01C4F8001/README.md) | the game's own SetFpsMode call sites and mode guard; forces native mode 0 (60 fps) at 1x speed |
 | `build` → `game` | Persona 5 Royal's present interval at the end of a fixed pointer chain | frame rate | blocked: one build on hand, and the function that builds the chain is not located yet | checked: main d4b150b29a931cd3 (1.0.2): the chain is that of a community cheat for this build, its first pointer lies in bss; the code that makes the chain was not found | 1 | [Persona 5 Royal](../../dm/games/01005CA01580E000/README.md) | the game's own display object behind a global of main, at offsets of this build |
 | `build` → `game` | Tears of the Kingdom elapsed-time step on Android | frame rate | blocked: a new build needs its timing hooks checked | checked: Thor cave tests at the 20, 30, 60 and 120 FPS caps, 2026-11-18 | 1 | [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md) | the FPSLocker frame-step sites and the elapsed tick field are specific to this build |
 | `build` → unreviewed | 60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step | frame rate | unreviewed | checked: v0 main (764daf48e0d3500e369c1baffa5159d6): all 11 bit-6 checks on [GEngine+0x9c4] verified on Android (60 fps at 1.00x battle clock speed) | 1 | [DRAGON BALL: Sparking! ZERO](../../dm/games/010035F022078000/README.md) | DefaultEngine.ini enables bUseFixedFrameRate=True with FixedFrameRate=30.0; bypassing all 11 bit-6 checks routes both UpdateTimeAndHandleMaxTickRate and the 60 Hz battle step onto the native 60 fps path |
@@ -101,6 +102,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Luigi's Mansion 3](#luigis-mansion-3) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Mario + Rabbids Kingdom Battle](#mario--rabbids-kingdom-battle) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Mario + Rabbids® Sparks of Hope](#mario--rabbids-sparks-of-hope) | 7 | 0 | 0 | 0 | 0 | `build` → `game` ×2 |
+| [METAL GEAR SOLID: Peace Walker - Master Collection Version](#metal-gear-solid-peace-walker---master-collection-version) | 8 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Metroid Dread](#metroid-dread) | 0 | 0 | 1 | 0 | 0 | `build` → unreviewed |
 | [Monster Hunter Rise](#monster-hunter-rise) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Need For Speed™ Hot Pursuit Remastered](#need-for-speed-hot-pursuit-remastered) | 1 | 0 | 0 | 0 | 5 | `build` → `game`, `build` → `engine` |
@@ -453,6 +455,23 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - cut `+0x16430c`: Snowdrop allocator: override the large range-size field to 2 GB (str x1,[x19,#0xa8]); AllocateAddressRegion wrapper never reads x2
   - cut `+0x164338`: Snowdrop large allocator: maximum 64 KB page count 65536 -> 32768, matching its 2 GB range (mov w5,#0x8000)
   - cut `+0x94354`: Unused 272-byte slot pool: 4,194,304 -> 65,536 slots, 1.06 GB -> 17 MB of address space (mov w1,#0x10000)
+
+### METAL GEAR SOLID: Peace Walker - Master Collection Version
+
+[METAL GEAR SOLID: Peace Walker - Master Collection Version](../../dm/games/0100C6F01C4F8001/README.md), `0100C6F01C4F8001`, [patches.py](../../dm/games/0100C6F01C4F8001/patches.py).
+
+- **`build` → `game`**, frame rate, blocked: two builds registered; function fingerprint not added yet, checked: main 623d6c46537ca39a (1.3.1), ported from 1.3.0 (bca1a793e41a4836) and verified on device: native 60 fps engine mode: SetFpsMode calls and mode clamp. The game's own SetFpsMode call sites and mode guard; forces native mode 0 (60 fps) at 1x speed
+
+- **1.3.0 `main`** `bca1a793…` ([patches.py:9](../../dm/games/0100C6F01C4F8001/patches.py#L9))
+  - cut `+0xaaadc`: MGSPW 60fps: mov w0, #1 -> mov w0, wzr before SetFpsMode
+  - cut `+0xab050`: MGSPW 60fps: csinc w0, w0, wzr, hi -> mov w0, wzr before SetFpsMode
+  - cut `+0x83b280`: MGSPW 60fps: mov w0, #2 -> mov w0, wzr before SetFpsMode
+  - cut `+0x253398`: MGSPW 60fps: csinc w19, w8, wzr, ne -> mov w19, w8 (keep 60fps mode)
+- **1.3.1 `main`** `623d6c46…` ([patches.py:16](../../dm/games/0100C6F01C4F8001/patches.py#L16))
+  - cut `+0xab64c`: MGSPW 60fps: mov w0, #1 -> mov w0, wzr before SetFpsMode (0x253770)
+  - cut `+0xabbc0`: MGSPW 60fps: csinc w0, w0, wzr, hi -> mov w0, wzr before SetFpsMode (0x253770)
+  - cut `+0x83be00`: MGSPW 60fps: mov w0, #2 -> mov w0, wzr before SetFpsMode (0x253770)
+  - cut `+0x253f18`: MGSPW 60fps: csinc w19, w8, wzr, ne -> mov w19, w8 (keep 60fps mode from GOT[0x1830410])
 
 ### Metroid Dread
 
