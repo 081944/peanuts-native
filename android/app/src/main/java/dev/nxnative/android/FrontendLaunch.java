@@ -27,6 +27,7 @@ public final class FrontendLaunch extends Activity {
         if (saved != null) { finish(); return; }   // recreated after it handed the game on
         Intent i = getIntent();
         String tid = Frontend.titleId(i.getStringExtra("title_id"));
+        if (tid == null) tid = dev.peanuts.launch.FrontendFolder.titleIdOf(this, i);   // PEANUTS: an entry of the Frontend folder (<name> [<title ID>].nutshell) starts as its title ID, as a shortcut (#475)
         Game pg = tid == null ? pickedGame(i) : null;   // a .nup used where it is, named by its document or by a path the app cannot open
         if (pg != null) { byGame(pg); return; }
         // PEANUTS begin: a pointer file (a custom Cocoon player, as Cocoon's .dpt for Vita) names the game in a few bytes, so a frontend can list a game whose
@@ -133,7 +134,7 @@ public final class FrontendLaunch extends Activity {
         try {
             p = Pack.read(packDir);
             if (!p.titleId.equalsIgnoreCase(id)) return null;
-            if (Nup.isNup(game) ? p.romfsPath(game) == null : p.romfs(game) == null) return null;
+            if (Nup.isNup(game) || DumpLayout.Direct.is(game) ? p.romfsPath(game) == null : p.romfs(game) == null) return null;   // PEANUTS: direct NSP/XCI has no romfs/ directory
         } catch (IOException e) {
             return null;
         }
