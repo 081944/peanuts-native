@@ -3182,8 +3182,8 @@ def unsized(d, where):
     return d
 
 def nxzr(d, where):
-    """Virtual Programming's eON Zstd-chunked container (magic 'NXZR', version 1; A Hat in Time's eONprecompiledShaders32.dat): header {magic, u32 ver, u64 raw_size, u32 chunk_size,
-    u32 nchunks, u64 reserved}, then (nchunks + 1) u64 absolute offsets bounding nchunks Zstd frames. Returns the concatenated decompressed bytes, or logs [RED] and returns d on error."""
+    """Zstd-chunked container (magic 'NXZR', version 1; used by DM_ROMFS_ZSTD and Virtual Programming's eON): header {magic, u32 ver, u64 raw_size, u32 chunk_size,
+    u32 nchunks, u64 reserved}, then (nchunks + 1) u64 absolute offsets bounding nchunks frames (Zstd-compressed or stored raw when incompressible). Returns the concatenated decoded bytes, or logs [RED] and returns d on error."""
     if len(d) < 0x20: return d
     magic, ver, raw_size, _chunk_size, nchunks, _pad = struct.unpack_from('<4sIQIIQ', d, 0)
     if magic != b'NXZR' or ver != 1 or nchunks == 0:
@@ -3201,7 +3201,8 @@ def nxzr(d, where):
             s, e = offs[i], offs[i + 1]
             if s < tbl_end or e < s or e > len(d):
                 raise ValueError(f'chunk {i} bounds [{s:#x}, {e:#x}) outside [{tbl_end:#x}, {len(d):#x}]')
-            out += zstd.decompress(d[s:e])
+            chunk = d[s:e]
+            out += zstd.decompress(chunk) if chunk[:4] == ZSTD_MAGIC else chunk
     except (MemoryError, ImportError): raise
     except Exception as e:
         print(f'[RED] {where}: NXZR chunk did not open ({e}): the file is read as it is', flush=True)
@@ -3210,6 +3211,41 @@ def nxzr(d, where):
         print(f'[RED] {where}: NXZR size header says {raw_size} bytes, decoded {len(out)}: the file is read as it is', flush=True)
         return d
     return bytes(out)
+
+def gdat_shaders(d, label):
+    """Square Enix GDAT archive (magic 'GDAT', World of Final Fantasy Maxima's GxArchivedFile*.dat): {magic, u32 count, {u32 off, u32 size}[count]}.
+    Holds raw GLSLC outputs (magic 0x19866891) and BILZ-compressed shader blobs ('\\0bsp', '\\0bsv', '\\0kps', zlib payload at +0x90) whose shaders are {u32 ctl_size, u32 code_size, ctl, code}."""
+    if len(d) < 8 or d[:4] != b'GDAT': return []
+    cnt = struct.unpack_from('<I', d, 4)[0]
+    tbl_end = 8 + cnt * 8
+    if tbl_end > len(d): return []
+    out = []
+    for i in range(cnt):
+        off, sz = struct.unpack_from('<II', d, 8 + i * 8)
+        if off < tbl_end or off + sz > len(d): continue
+        e = d[off:off + sz]
+        m = e[:4]
+        if m == b'\x91\x68\x86\x19':
+            out += glslc_shaders(e, f'{label}#GDAT[{i}]', need=False)
+        elif m in (b'\x00bsp', b'\x00bsv', b'\x00kps') and len(e) >= 0x92 and e[0x80:0x84] == b'BILZ':
+            try: dec = zlib.decompress(e[0x90:])
+            except zlib.error: continue
+            pos = 0
+            while True:
+                c = dec.find(CTL_MAGIC, pos)
+                if c < 0: break
+                if c >= 8:
+                    csz, ksz = struct.unpack_from('<II', dec, c - 8)
+                    if c + csz + ksz <= len(dec) and csz >= 0x24 and ksz >= 0x30:
+                        ctl, code = dec[c:c + csz], dec[c + csz:c + csz + ksz]
+                        st = glslc_stage(ctl, code)
+                        where = f'{label}#GDAT[{i}]@{c:#x}'
+                        if st and not check(where, st, ctl, code):
+                            out.append((where, st, ctl, code))
+                            pos = c + csz + ksz
+                            continue
+                pos = c + 4
+    return out
 
 def unity_program(code, where, stage=None):
     """Unity's Switch program code → [(stage, control, code)]; stage = the subprogram's stage from m_ParsedForm, which only the pre-2019.3 layout needs"""
@@ -3960,6 +3996,8 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
     elif d[:4] == b'VPAK':
         scan_blob(d, '/' + rel, found)
+    elif d[:4] == b'GDAT':
+        found += gdat_shaders(d, '/' + rel)
     elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] != PACX4 and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d: return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo)
     else:
         scan_blob(d, '/' + rel, found)
