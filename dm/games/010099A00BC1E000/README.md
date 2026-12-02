@@ -30,15 +30,9 @@ This profile was written from a survey of the game files, with its memory keys g
 
 ## Open
 
-- Not booted anywhere. The run-time keys (`render_cond`, `tex_flush_upload`, `tex_dirty_upload`, `core_preempt`, `present_interval`, …) keep their defaults.
+- Gameplay past the opening forest scene, the system Vulkan driver, and Mac runs have not been tested yet.
 - The `sdk` build is not one `dm/tools/sdk_patches.py` knows: its two function-matched patches (the node area cut and the address region alignment) found no function in it. Both concern virtual address memory, which this game does not have.
-- nn::gfx on SDK 5.4.0: NVN object sizes and the API version differ by SDK and were not checked for this build.
-- The `glslc*` imports resolve to nothing. If the game calls them, it needs a GLSLC module it does not ship.
-- With no vertex / pixel pairs, no vertex shader is padded for its pixel shaders; a pipeline may fail to link until the pairs are known from a run.
-- The NEX and network calls: whether the game starts and plays offline with what the host answers was not checked.
-- The movie path (CRI Mana over `movie::Decoder`) was not run.
-- No readiness rows (`readiness.tsv`): the game is not marked as supported on Android.
-- The profile has no row in the games table of [dm/games/README.md](../README.md) yet.
+- No readiness rows (`readiness.tsv`): the game is not marked as supported on Android yet.
 
 <!-- PEANUTS begin: picture shapes -->
 ## Picture shapes (Android)
