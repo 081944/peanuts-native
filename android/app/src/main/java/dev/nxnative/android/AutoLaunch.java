@@ -48,10 +48,12 @@ final class AutoLaunch {
         }
     }
 
-    /** Seeds a dedicated edition's language once, after its portable settings are available. */
+    /** Seeds a dedicated edition's language once, after its portable settings are available, and refreshes PN_BUILD_ID for companion modules. */
     static void seedLanguage(Context c, String titleId) {
         try {
             JSONObject o = read(c);
+            String game = o.optString("game", "");
+            if (!game.isEmpty()) dev.peanuts.build.GameEnv.ensureBuildId(c, titleId, new File(game));
             if (!titleId.equals(o.optString("title_id", ""))) return;
             String code = o.optString("language", "");
             if (!java.util.Arrays.asList(GameLanguage.CODES).contains(code)) return;
