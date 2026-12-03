@@ -22,7 +22,7 @@ typedef struct { uint64_t serial; p_set_rt rt; tex_t rt_color[8], rt_depth; int 
 static qstate S;
 enum { NQS = 8 };
 static qstate g_qs[NQS]; static int g_nqs;
-enum { NSLOT = 8 };
+enum { NSLOT = 32 };   // PEANUTS: 32 (was 8) so multi-submission games (e.g. VC4's 29/frame) do not stall mid-frame on slot reuse
 enum { NCHUNK = 32 };
 static struct { VkCommandBuffer cb; uint64_t fence; VkCommandBuffer x[NCHUNK]; VkFence vf; int vf_on; } g_slot[NSLOT];   // vf: set when its commit had no timeline signal (vf_on)   // x: the command buffers a submission goes on in once it hands its first part to the queue (chunk)
 static unsigned g_slot_i;

@@ -3134,6 +3134,12 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // PEANUTS: bounded draw ranges
+    // PEANUTS: a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
+    // so tilers (Adreno/Turnip) skip loading/storing untouched colour targets and use larger GMEM tiles (DM_VK_ZONLY_STRIP=0: off)
+    p_set_rt zrt;
+    if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
+        zrt = *rt; zrt.n = 0; rt = &zrt;
+    }
     // PEANUTS(upstream-candidate) begin: reuse the attachment comparison and depth scan if the pass stays open
     int same_targets = R.on && rt_same(rt, has_rt, &R.rt, R.has_rt);
     uint64_t depth_checked_pass = UINT64_MAX;
