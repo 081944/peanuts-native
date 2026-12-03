@@ -3806,6 +3806,17 @@ def scan_blob(d, label, out, depth=0, left=None):
         if m.start() + 0x20 > len(d): continue   # too near the end for a BNSH header
         size = struct.unpack_from('<I', d, m.start() + 0x1c)[0]
         if m.start() + size <= len(d) and d[m.start() + 0x60:m.start() + 0x64] == b'grsc': out.extend(bnsh_shaders(d, m.start(), label))
+    if b'NSGZ    ' in d:   # SEGA CANVAS Engine (Valkyria Chronicles 4 .HSG): 'NSGZ    ' + u32 gzip_len + u32 0 + gzip(BNSH)
+        pos = 0
+        while (idx := d.find(b'NSGZ    ', pos)) >= 0:
+            if idx + 16 > len(d): break
+            sz = struct.unpack_from('<I', d, idx + 8)[0]
+            if sz < 18 or idx + 16 + sz > len(d): pos = idx + 8; continue
+            try: dec = zlib.decompress(d[idx + 16:idx + 16 + sz], 16 + zlib.MAX_WBITS)
+            except zlib.error: pos = idx + 8; continue
+            if dec[:8] == b'BNSH\0\0\0\0' and len(dec) >= 0x64 and dec[0x60:0x64] == b'grsc':
+                out.extend(bnsh_shaders(dec, 0, f'{label}#NSGZ@{idx:#x}'))
+            pos = idx + 16 + sz
     had = len(out)   # PEANUTS(upstream-candidate): the shaders the readers above found in this blob
     if MGFX in d: out.extend(mgfx_shaders(d, label))
     if NEEDLE in d: out.extend(needle_shaders(d, label))
