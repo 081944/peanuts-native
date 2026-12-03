@@ -1,0 +1,36 @@
+# Game profile of Disco Elysium - The Final Cut (Switch, update 1.0.12 = v786432).
+# Format: see dm/games/README.md
+# ZA/UM Unity 2020.3.12f1 IL2CPP game on NintendoSDK 11.4.9, NVN.
+# Modules: main + subsdk0 (NintendoSDK_movie 11.4.9) + sdk (NintendoSDK 11.4.9).
+
+# ---- Identity ----
+title_id	01006C5015E84000
+program_id	01006C5015E84000
+
+# ---- App ----
+name	Disco Elysium - The Final Cut
+ipa	DiscoElysiumTheFinalCut.ipa
+app_category	public.app-category.role-playing-games
+pad_layout	full
+
+# ---- Versions ----
+build	v786432	1.0.12	main=26bdcc17f782a7b1abeddfac288cd847	subsdk0=cc5159d2f4b4d255a387f1411abb5807	sdk=5bb30f7980902b19b8babdc891061ef2
+package	v786432
+shader_versions	v786432
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.bank:.bundle:.dat:.resS:.resource:.metallib
+
+# ---- Memory ----
+# NPDM declares 16 MB system resource (IsVirtualAddressMemoryEnabled = true), same 16 GB alias layout as other Unity 2020.3 titles.
+mem_reserve	0x428000000
+mem_alias	0x400000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Disco Elysium - The Final Cut shaders

@@ -1,0 +1,9 @@
+{
+  "slug": "discoelysium",
+  "label": "Disco Elysium",
+  "icon": "ic_discoelysium",
+  "game": "/sdcard/Games/DiscoElysium/DiscoElysium.nup",
+  "pack": "/sdcard/Games/DiscoElysium/android-pack",
+  "save": "/sdcard/Games/DiscoElysium/save",
+  "pack_engine": "fake"
+}
