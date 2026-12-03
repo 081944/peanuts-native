@@ -96,3 +96,11 @@ PEANUTS: this profile is Banana Native's, taken as it is: no `game.tsv` key, sha
 - **Open: Qualcomm's system driver (676.53) loses the device after New Game**, in 4 of 4 runs: `[RED] vk: GPU hang: … returned -4 (the device is lost)` at frames 1,731 to 4,516, with an empty cache, with a warm cache, with and without the seed, and with `DM_VK_ZSHARE=0` (no zero-shared image at all in that run). The driver reports no fault details (`VK_EXT_device_fault` is not on this device). The cause is not found; the app itself recommends Turnip when the system driver is picked.
 - **Open: stalls.** Every cold run has one frame of about 2.1 to 2.3 s at frame 4, and 8 to 15 frames over 100 ms in a session of 3 to 10 minutes (up to about 300 ms), in each of nine runs read. None of those frames made a pipeline (0 new pipelines and 0 shader libraries in each) and their GPU times were 29 ms at most, so they are not pipeline compiles; the cause was not looked for.
 - **Not checked:** anything past each traveler's first battle; sound, saves and controls beyond what the first scenes showed; the system driver beyond the hang above; a companion (there is none).
+
+## Android dedicated APK
+
+- Dedicated debug package `dev.nxnative.android.ot2` (`android/games/0100A3501946E000/`), auto-launching `/sdcard/Games/OctopathTravelerII/OctopathTravelerII.nup` (`update/131072/romfs`, display version `1.1.1`, plus Travel Provisions DLC `addon/0100a3501946f001/romfs`) with `/sdcard/Games/OctopathTravelerII/android-pack` and `/sdcard/Games/OctopathTravelerII/save`, `language: zh-Hans`.
+- Voice deduplication for `.nup`: hardlinked all 61 English voice AWBs (`Majesty/Content/CRIWARE/CueSheet_VO_*_en.awb`, 788.0 MiB) to their matching Japanese voice AWBs (`*_ja.awb`) so `nup_pack.py` stores zero extra bytes for English voice. Final Zstd level-3 `.nup`: 4.47 GiB (2 packages, 285 files; down from 5.56 GiB).
+- Shaders (`v131072`): 13,980 / 13,980 translated (`cs 694/694`, `gs 30/30`, `ps 11346/11346`, `vs 1910/1910`, 24,616 SPIR-V modules, 0 errors; `android-pack` 349.7 MiB).
+- Verified on Adreno 740 (Android 13, bundled Turnip Mesa 26.0.0-devel R8): reaches initial settings screen in Simplified Chinese at 59.7 fps (`interval 1 100 %`, 299/300 on-grid presents, 6.4/10.6 ms p50/p90 GPU busy, 139 graphics + 9 compute pipelines with 0 failures).
+
