@@ -1,0 +1,9 @@
+{
+  "slug": "smo",
+  "label": "Super Mario Odyssey",
+  "icon": "ic_smo",
+  "game": "/sdcard/Games/SuperMarioOdyssey/SuperMarioOdyssey.nup",
+  "pack": "/sdcard/Games/SuperMarioOdyssey/android-pack",
+  "save": "/sdcard/Games/SuperMarioOdyssey/save",
+  "pack_engine": "fake"
+}

@@ -1,0 +1,10 @@
+{
+  "title_id": "0100000000010000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/SuperMarioOdyssey/SuperMarioOdyssey.nup",
+  "pack": "/sdcard/Games/SuperMarioOdyssey/android-pack",
+  "save": "/sdcard/Games/SuperMarioOdyssey/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
