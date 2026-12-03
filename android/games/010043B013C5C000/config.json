@@ -1,0 +1,9 @@
+{
+  "slug": "neotwewy",
+  "label": "NEO: The World Ends with You",
+  "icon": "ic_neotwewy",
+  "game": "/sdcard/Games/NEOTWEWY",
+  "pack": "/sdcard/Games/NEOTWEWY/android-pack",
+  "save": "/sdcard/Games/NEOTWEWY/save",
+  "pack_engine": "fake"
+}

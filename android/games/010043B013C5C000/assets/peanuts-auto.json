@@ -1,0 +1,10 @@
+{
+  "title_id": "010043B013C5C000",
+  "language": "ja",
+  "game": "/sdcard/Games/NEOTWEWY",
+  "pack": "/sdcard/Games/NEOTWEWY/android-pack",
+  "save": "/sdcard/Games/NEOTWEWY/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

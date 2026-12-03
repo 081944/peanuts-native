@@ -1,0 +1,36 @@
+# Game profile of NEO: The World Ends with You (Switch, update 1.03 = v196608).
+# Format: see dm/games/README.md
+# Square Enix / h.a.n.d. Unity 2019.4.16f1 IL2CPP game on NintendoSDK 10.4.1, NVN.
+# Modules: main + subsdk0 (NintendoSDK_movie 10.4.1) + sdk (NintendoSDK 10.4.1, same builds as Advance Wars 1+2).
+
+# ---- Identity ----
+title_id	010043B013C5C000
+program_id	010043B013C5C000
+
+# ---- App ----
+name	NEO: The World Ends with You
+ipa	NeoTheWorldEndsWithYou.ipa
+app_category	public.app-category.role-playing-games
+pad_layout	full
+
+# ---- Versions ----
+build	v196608	1.03	main=59fdec2df3dffe4a8d2dc772025585b2	subsdk0=84e50460493a12f26100e5150fbff271	sdk=d9add76fc264863d85fbbd1d70076c76
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	Data/globalgamemanagers
+zip_store	.assets:.dat:.resS:.unity3d:.metallib
+
+# ---- Memory ----
+# NPDM declares 16 MB system resource (IsVirtualAddressMemoryEnabled = true), same SDK 10.4.1 layout as Advance Wars 1+2.
+mem_reserve	0x428000000
+mem_alias	0x400000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x1000000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	NEO: The World Ends with You shaders
