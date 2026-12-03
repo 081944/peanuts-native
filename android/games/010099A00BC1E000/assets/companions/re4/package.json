@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "type": "dual-screen-mod",
+ "title_id": "010099A00BC1E000",
+ "name": "Resident Evil 4 companion",
+ "version": "1.0.0",
+ "min_runtime": 25,
+ "requires_module": true,
+ "module": {
+  "abi": 1,
+  "build_ids": [
+   "82C2A04A21D3E0B850F273D4149C900300000000000000000000000000000000"
+  ],
+  "libraries": {
+   "linux-x86_64": {
+    "path": "modules/linux-x86_64/010099A00BC1E000.so",
+    "sha256": "d5e2c837c0f98abf8df2807c3a23052bc15bddfb1e92da1812b89301fc30bbf8"
+   },
+   "android-arm64-v8a": {
+    "path": "modules/android-arm64-v8a/010099A00BC1E000.so",
+    "sha256": "3a8d540a2412300da314e9e7d0f0b60e24c887566651a4b8b5290e8452f40154"
+   }
+  }
+ }
+}
