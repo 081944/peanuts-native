@@ -146,3 +146,11 @@ General host changes first needed here; each applies to every game:
 - dm/games/README.md says the heap check turns "Wonder's 1.44 GB" request into a 0xc0000000 alias region; 03 says it asks for 1.47 GB, and the profile's alias region is 0xB8000000.
 - Several addresses in 02 and 03 (`main+0x1070910`, `main+0x107dbc0`, `main+0x4da5c`, `main+0xb8dec`, `main+0xcfd24`, `main+0x36ceff0`) do not name their build; the present-interval ones are from 1.2.1.
 - 2 agl post-effect compute shaders do not translate.
+
+## Android dedicated APK
+
+- Dedicated debug package `dev.nxnative.android.smbw` (`android/games/010015100B514000/`), auto-launching `/sdcard/Games/SuperMarioBrosWonder/SuperMarioBrosWonder.nup` (`update/327680/romfs`, display version `1.2.1`) with `/sdcard/Games/SuperMarioBrosWonder/android-pack` and `/sdcard/Games/SuperMarioBrosWonder/save`, `language: zh-Hans`.
+- Language trim for `.nup`: removed 11 unused Talking Flower voice locales (`EUde`, `EUes`, `EUfr`, `EUit`, `EUnl`, `EUpt`, `EUru`, `KRko`, `USes`, `USfr`, `USpt`) plus Korean/Thai font packs (`Font_KRko`, `Font_THth`), saving 329.9 MiB / 7,472 files while keeping `CNzh`, `TWzh` (base Chinese voice table used by `CNzh`), `JPja`, and `USen`. Final Zstd level-3 `.nup`: 3.03 GiB (11,566 files).
+- Shaders (`v327680`): 12,817 / 12,817 translated (`cs 71/71`, `ps 7889/7889`, `vs 4857/4857`, 13,669 SPIR-V modules, 0 errors; 3,451 v0-only keys excluded via `shader_optional.tsv`).
+- Verified on Adreno 740 (Android 13, bundled Turnip Mesa 26.0.0-devel R8): reaches title screen (`Ver.1.2.1`, Simplified Chinese UI) at 60.2 fps (300/300 on-grid presents, 5.0 ms p50/p90 GPU busy, 745 graphics + 71 compute pipelines with 0 failures).
+

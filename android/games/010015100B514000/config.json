@@ -1,0 +1,9 @@
+{
+  "slug": "smbw",
+  "label": "Super Mario Bros. Wonder",
+  "icon": "ic_smbw",
+  "game": "/sdcard/Games/SuperMarioBrosWonder/SuperMarioBrosWonder.nup",
+  "pack": "/sdcard/Games/SuperMarioBrosWonder/android-pack",
+  "save": "/sdcard/Games/SuperMarioBrosWonder/save",
+  "pack_engine": "fake"
+}
