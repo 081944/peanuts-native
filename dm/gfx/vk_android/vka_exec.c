@@ -672,9 +672,10 @@ static void chunk(void) {
     vka_draw_cb_switch(g_cb); vka_gp_part(g_cb);
     g_chunk_d0 = g_stat_draws; g_n_chunks++;
 }
-// PEANUTS: DM_VK_CHUNK_PASS's default, on its own line to change after a wider comparison: 150 since 2026-11-21 (was 600), measured only on Breath of the Wild with
-// Turnip (see DM_VK_CHUNK above). Each in-pass split ends the pass and opens it again with loadOp LOAD, a store and a load of its targets on a tiler, in every game
-#define VKA_CHUNK_PASS_DEFAULT 150   // PEANUTS: DM_VK_CHUNK_PASS default
+// PEANUTS: DM_VK_CHUNK_PASS's default is 0 (off): splitting an open render pass mid-pass forces a GMEM store+load of its color/depth targets on a tiler (Adreno/Turnip).
+// On Persona 5 Royal (1440x810 RGBA16F+D24S8, 1050 draws/pass, Adreno 740 @ 401 MHz), 150 split the main pass 7 times (+5.57 ms GPU: 20.5 -> 15.6 ms, 45.4 -> 60.0 fps).
+// DM_VK_CHUNK (150) still splits submissions at natural pass boundaries with zero extra GMEM store/load.
+#define VKA_CHUNK_PASS_DEFAULT 0   // PEANUTS: DM_VK_CHUNK_PASS default
 // DM_VK_CHUNK_PASS=n (live; default VKA_CHUNK_PASS_DEFAULT, 0 = off): a pass that has had n draws in the part in progress is also ended there and the part submitted; the next draw opens it again over the
 // same targets (loadOp LOAD, after the pass end's barrier), so its contents and the draws' order are kept. A pass of 1,700 draws whose GPU work (14-18 ms) only began after
 // all of it was recorded then starts on the GPU while the rest is recorded. Donkey Kong Bananza's level (Adreno 840, DM_VK_GPUPROF): the extra splits cost no measurable GPU
