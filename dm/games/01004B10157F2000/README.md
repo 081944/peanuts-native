@@ -260,6 +260,18 @@ manual test worked normally. Detailed scene transitions, coordinate/heading accu
 areas, multiple floors, display removal/reconnection and activity recreation remain open.
 The signed 1.0.0 APK has not yet been updated with this feature.
 
+## Upstream dual-screen companion (2026-12-03)
+
+The custom Java/JNI `P5RCompanion` (`P5RCompanion.java`, `companion_android.c`, `map_assets.py`, `scripts/build_p5r_maps.py`) has been retired in favour of the upstream `eden-duo-companions` `persona5royal-1.1.0` package bundled under `android/games/01004B10157F2000/assets/companions/p5r` (configured via `"companion": "companions/p5r"` in `peanuts-auto.json`).
+
+- Asian P5R v1.0.2 (`01004B10157F2000`) shares the exact 20-byte `main` build ID (`D4B150B29A931CD381E2A30318FC299F2B0EE36D`) with the Western release (`01005CA01580E000`).
+- Adaptation applied to the bundled `persona5royal-1.1.0` package:
+  - Remapped `title_id` to `01004B10157F2000` in `dualscreen/manifest.json`, `package.json`, and the `android-arm64-v8a` module (`01004B10157F2000.so`: `EdenDsmodModuleApi::title_id` at `0x1245b0` plus the two `MOVZ/MOVK` checks at `0x5d1c4` and `0x96680`).
+  - Remapped `ALL_USEU` → `ALL_ASIA` (3 occurrences) and the 11 `EN/` CPK table/asset paths → `SC/` in `01004B10157F2000.so`, with updated SHA-256 in the manifests.
+  - Added `GameEnv.ensureBuildId` to `AutoLaunch.java` (on `peanuts-per-game`) so dedicated APKs pass the full 64-character `PN_BUILD_ID` (requires `updates/131072/exefs` beside the game folder).
+- **Verification (2026-12-03):** Release-signed `p5r-release.apk` installed on an AYN Thor (Adreno 740, Turnip). `AutoLaunch` extracted `companions/p5r`, the companion runtime loaded `01004B10157F2000.so` (33 pages, 263 map areas, 154 icon cells, 2,354 output families, live scene polling active, `ALL_ASIA.CPK` 74,113 files + `PATCH1.CPK` 395 files opened, 2,600 art recipes, 504 prewarmed sprites, `SC/FONT/FONT0.FNT` 160 glyphs), and displayed on `display 4 "Screen-2"`. Existing saves (`SYSTEM.DAT`, `DATA01/DATA.DAT`) retained their SHA-256 hashes, and the app was force-stopped afterwards.
+- **Open:** `SC/BATTLE/TABLE/NAME.TBL` uses Asian character encoding that the Western `.so`'s Latin/ASCII table decoder cannot decode (`NAME.TBL arcana 1 undecodable`), so text names sourced from `NAME.TBL` stay empty while live state, maps, and art work.
+
 ## Found on this game
 
 - A dedicated signed APK initially opened setup instead of the game because the external-command

@@ -17,8 +17,6 @@
 #define COUNT_OFF 0x22ab4f8u
 #define TABLE_OFF 0x22ab5b0u
 
-#include "companion_android.c"
-
 typedef struct { uint16_t index, character, source, model; const char *name; } costume;
 static const costume outfits[] = {
 #define P5R_OUTFIT(i, c, s, m, n) {i, c, s, m, n},
@@ -128,7 +126,6 @@ static void absolute_jump(uint8_t *out, uintptr_t target) {
 }
 
 void dm_game_loaded(void) {
-    p5r_map_loaded();
     if (!selected_archive()) { LOG("p5r mods: no verified expanded-costume archive selected"); return; }
     module_t *m = NULL;
     for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) { m = &g_mod[i]; break; }
