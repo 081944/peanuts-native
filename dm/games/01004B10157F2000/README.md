@@ -134,9 +134,14 @@ workloads prevent attributing the regression to one missing setting. The current
 uses asynchronous replay; copying old switch names does not establish equivalent behavior.
 
 Temporary query/profiling overrides were removed after testing and the original save selection
-restored. No query bypass, lower resolution, device performance-mode change or GPU-clock change
-was retained. Next: compare an identical captured frame, inspect the expensive geometry shaders
-and output passes, and retain counted query semantics in a final optimization.
+restored.
+
+On 2026-12-03, live controlled A/B profiling in Shujin Academy 2F hallway on Turnip R8 (Adreno 740 @ 401 MHz) isolated two major GPU bottlenecks:
+- **Occlusion queries (`DM_VK_OCCLUSION=0`):** P5R issues ~485 `SAMPLES_PASSED` resets/reports (~523 `vkCmdBeginQuery`/`vkCmdEndQuery`) per frame inside its 1280×720 G-buffer pass (`#18`, 477 draws). On Turnip, each `vkCmdEndQuery` stalls per tile (`ZPASS_DONE` + `CP_WAIT_REG_MEM`) even without `VK_QUERY_CONTROL_PRECISE_BIT` (`DM_VK_OQ_PRECISE=0` remained at 20.9 ms). Disabling Vulkan occlusion queries (`DM_VK_OCCLUSION=0`, matching the reference port) dropped `#18` from 9.73 ms to 4.11 ms (-5.62 ms).
+- **Mid-pass chunking (`DM_VK_CHUNK_PASS=0`):** Without active occlusion queries, mid-pass splitting (`150`) added 8 extra GMEM store+loads (+1.87 ms: 18.60 → 16.73 ms, raising 1080p-output hallway FPS from 41.8 to 54.5 fps at 401 MHz).
+- **Native 720p output (`op_mode handheld`):** Switching `game.tsv` to `op_mode handheld` keeps 1280×720 internal 3D rendering (from `patches.py`) while dropping the five 1920×1080 dock output/UI passes to 1280×720.
+
+`runtime_android.c` now defaults `DM_VK_OCCLUSION=0` and `DM_VK_CHUNK_PASS=0` (overridable via env/`ctl.txt`), and `game.tsv` sets `op_mode handheld`. User-verified on the release-signed APK at 60.0 fps (GPU busy 15.1–15.2 ms even in 3,400-draw scenes).
 
 Focused profile, documentation, packer, game-list, language and frontend checks ran 51 tests:
 passed, one skipped for a missing JVM test dependency. The complete Python suite was also attempted

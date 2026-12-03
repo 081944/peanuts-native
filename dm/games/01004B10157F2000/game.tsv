@@ -27,6 +27,9 @@ shader_note	Persona 5 Royal Asian release shaders
 
 # The pause menu uses conditional clears; honor the guest's render condition.
 render_cond	on
+# Handheld mode outputs native 1280x720 (patches.py raises handheld 3D from 960x540 to 1280x720),
+# avoiding five 1920x1080 dock output/UI passes while keeping full 720p rendering.
+op_mode	handheld
 
 # Same main build as the reviewed western FPSLocker plan. Keep engine and presentation at 60.
 fps_target	60

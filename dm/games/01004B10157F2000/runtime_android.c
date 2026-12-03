@@ -125,7 +125,17 @@ static void absolute_jump(uint8_t *out, uintptr_t target) {
     memcpy(out, code, 8); memcpy(out + 8, &target, 8);
 }
 
+extern void nxhost_env_changed(void);
+
 void dm_game_loaded(void) {
+    // P5R issues ~485 SAMPLES_PASSED occlusion queries per frame inside its 720p G-buffer pass;
+    // on Adreno/Turnip (TBDR), each vkCmdEndQuery emits per-tile ZPASS_DONE + CP_WAIT_REG_MEM stalls
+    // (+5.6 ms GPU at 401 MHz). Without queries, mid-pass chunking (DM_VK_CHUNK_PASS=150) adds
+    // 8 extra GMEM store+loads (+1.9 ms). Default both off unless explicitly overridden by env/ctl.
+    int env_set = 0;
+    if (!getenv("DM_VK_OCCLUSION") && !getenv("DM_VK_NO_OCCLUSION")) { setenv("DM_VK_OCCLUSION", "0", 0); env_set = 1; }
+    if (!getenv("DM_VK_CHUNK_PASS")) { setenv("DM_VK_CHUNK_PASS", "0", 0); env_set = 1; }
+    if (env_set) nxhost_env_changed();
     if (!selected_archive()) { LOG("p5r mods: no verified expanded-costume archive selected"); return; }
     module_t *m = NULL;
     for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) { m = &g_mod[i]; break; }
