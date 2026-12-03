@@ -1,0 +1,10 @@
+{
+  "title_id": "0100C11009378000",
+  "language": "zh-Hant",
+  "game": "/sdcard/Games/ValkyriaChronicles4/ValkyriaChronicles4.nup",
+  "pack": "/sdcard/Games/ValkyriaChronicles4/android-pack",
+  "save": "/sdcard/Games/ValkyriaChronicles4/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

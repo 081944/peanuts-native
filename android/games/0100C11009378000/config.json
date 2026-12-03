@@ -1,0 +1,9 @@
+{
+  "slug": "vc4",
+  "label": "Valkyria Chronicles 4",
+  "icon": "ic_vc4",
+  "game": "/sdcard/Games/ValkyriaChronicles4/ValkyriaChronicles4.nup",
+  "pack": "/sdcard/Games/ValkyriaChronicles4/android-pack",
+  "save": "/sdcard/Games/ValkyriaChronicles4/save",
+  "pack_engine": "fake"
+}

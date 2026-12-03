@@ -1,0 +1,41 @@
+# Game profile of Valkyria Chronicles 4 (Switch, JP/Asia edition, update 1.0.1 = v65536).
+# Format: see dm/games/README.md
+# SEGA CANVAS Engine on nn::gfx / NVN, NintendoSDK 4.5.0.
+# Modules: main + subsdk0 (NintendoSDK_movie 4.5.0) + sdk (NintendoSDK 4.5.0).
+
+# ---- Identity ----
+title_id	0100C11009378000
+program_id	0100C11009378000
+
+# ---- App ----
+name	Valkyria Chronicles 4
+ipa	ValkyriaChronicles4.ipa
+app_category	public.app-category.strategy-games
+pad_layout	full
+
+# ---- Versions ----
+build	v65536	1.0.1	main=13197ccf3745e1c5afef8383187708e2	subsdk0=73f98f5f7a34d4c520bda7c1a19cd9bd	sdk=d95547528dcd684e2813ec83d338a472
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	APP_CONFIG.BPB
+zip_store	.cpk:.metallib
+
+# ---- Memory ----
+# NPDM declares 0 MB system resource (IsVirtualAddressMemoryEnabled = false).
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/FEN_0000.CPK=fen0 /FEN_0000_ZH-TW.CPK=fentw /FEN_0000_KO.CPK=fenko
+shader_note	Valkyria Chronicles 4 shaders
+
+# ---- Frame rate ----
+# Game requests present interval 2 (30 fps); display pacing unlocks 60 fps (note: FPSLocker-Warehouse flags timer/framerate coupling on CANVAS engine, so Game settings also retains 30 fps / Game owned).
+present_interval	display
+fps_limit	60
