@@ -5,6 +5,8 @@
   "pack": "/sdcard/Games/ValkyriaChronicles4/android-pack",
   "save": "/sdcard/Games/ValkyriaChronicles4/save",
   "run": true,
+  "lsfg": true,
+  "lsfg_mult": 2,
   "skip_driver_prompt": true,
   "companion": ""
 }

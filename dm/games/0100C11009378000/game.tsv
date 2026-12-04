@@ -36,6 +36,5 @@ shader_groups	/FEN_0000.CPK=fen0 /FEN_0000_ZH-TW.CPK=fentw /FEN_0000_KO.CPK=fenk
 shader_note	Valkyria Chronicles 4 shaders
 
 # ---- Frame rate ----
-# Game requests present interval 2 (30 fps); display pacing unlocks 60 fps (note: FPSLocker-Warehouse flags timer/framerate coupling on CANVAS engine, so Game settings also retains 30 fps / Game owned).
-present_interval	display
-fps_limit	60
+# SEGA CANVAS engine couples game speed to its native 30 fps frame step (present_interval 2);
+# forcing 60 fps presentation runs gameplay at 2x speed, so keep native 30 fps and use LSFG 2x for 60 fps display.

@@ -14,7 +14,7 @@ Title ID `0100C11009378000` (JP/Asia edition, *戦場のヴァルキュリア4*)
 
 ## Frame rate
 
-- The game natively requests `present_interval 2` (30 fps). The profile enables `present_interval display` and `fps_limit 60` to unlock 60 fps presentation while retaining 30 fps / Game owned in Game settings (note: community FPSLocker tracking flags potential timer/framerate coupling on CANVAS engine in gameplay; verify combat speed in play and switch to 30 fps in Game settings if any scene runs fast).
+- The SEGA CANVAS engine couples game logic and animation speed to its native `present_interval 2` (30 fps) step; forcing `present_interval display` / 60 fps runs gameplay at 2x speed. The profile therefore keeps native 30 fps for 1x game speed, and `android/games/0100C11009378000/assets/peanuts-auto.json` seeds LSFG 2x frame generation (`lsfg: true`, `lsfg_mult: 2`) for 60 fps display once `Lossless.dll` is placed in a known folder.
 
 ## Android dedicated APK
 
