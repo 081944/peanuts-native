@@ -50,11 +50,11 @@ void vka_rs_init(void) {
     }
     VLOG("res scale: depth and stencil formats of this device: %s (a scaled depth target keeps its content across a change of scale only with a blit)", b);
     const char *e = getenv("DM_RES_SCALE"); uint32_t q = vkrs_parse(e);
-    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.75, 1, 1.25, 1.5, 2: off", e);
+    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2: off", e);
     if (q == VKRS_ONE) return;
     vka_rs_q = q;
-    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/4 of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
-         q / 4.0, e, q, vkrs_dim(1920, q), vkrs_dim(1080, q));
+    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/%u of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
+         (double)vkrs_float(q), e, q, (unsigned)VKRS_ONE, vkrs_dim(1920, q), vkrs_dim(1080, q));
 }
 // im may be scaled: what it is and how it is filled, and its shape is not denied. Caller holds g_tmu
 static int rs_can_locked(vka_img *im) {
@@ -166,7 +166,7 @@ void vka_rs_stats(char *b, size_t n, double frames) {
     pthread_mutex_unlock(&g_tmu);
     uint64_t downs = 0; for (int i = 0; i < RS_WHY_N; i++) downs += s->down[i];
     size_t k = (size_t)snprintf(b, n, "res scale: x%.2f, %d images scaled %.1f MiB (%.1f MiB at 1x); passes per frame %.1f scaled / %.1f at 1x / %.1f forced to 1x by a mix; scale-ups %llu (refused: memory %llu, busy %llu); scale-downs %llu [",
-                                vka_rs_q / 4.0, ni, by / 1048576.0, by * 16.0 / (vka_rs_q * vka_rs_q) / 1048576.0, (s->pass_s - p.pass_s) / frames, (s->pass_1 - p.pass_1) / frames, (s->pass_forced - p.pass_forced) / frames,
+                                (double)vkrs_float(vka_rs_q), ni, by / 1048576.0, by * ((double)VKRS_ONE * VKRS_ONE) / ((double)vka_rs_q * vka_rs_q) / 1048576.0, (s->pass_s - p.pass_s) / frames, (s->pass_1 - p.pass_1) / frames, (s->pass_forced - p.pass_forced) / frames,
                                 (unsigned long long)s->up, (unsigned long long)s->up_no_mem, (unsigned long long)s->busy, (unsigned long long)downs);
     for (int i = 0; i < RS_WHY_N && k < n; i++) k += (size_t)snprintf(b + k, n - k, "%s%s %llu", i ? ", " : "", g_rs_short[i], (unsigned long long)s->down[i]);
     if (k < n) snprintf(b + k, n - k, "]; work left out %llu; shapes kept at 1x %u; converting copies per frame %.1f; draws and dispatches that fetch by pixel, per frame: all scaled %.1f / none %.1f / mixed %.1f; "
