@@ -1925,12 +1925,31 @@ static int bc_alias_match(const vka_img *src, const vka_img *dst) {
     uint32_t bw = (dst->w + dst->f.bw - 1) / dst->f.bw, bh = (dst->h + dst->f.bh - 1) / dst->f.bh;
     return src->w == bw && src->h == bh;
 }
+// PEANUTS: uncompressed same-storage aliases whose texel sizes differ but row byte width and height match
+// (e.g. Snowdrop SSAO writing 640x360 R8_UNORM and reading it back as 160x360 RGBA8_UNORM at the same linear address).
+static int bpb_alias_match(const vka_img *src, const vka_img *dst) {
+    if (!src || !dst || src == dst || !src->mem || src->mem != dst->mem) return 0;
+    if (compressed(&src->f) || compressed(&dst->f)) return 0;
+    if (!src->f.bpb || !dst->f.bpb || src->f.bpb == dst->f.bpb) return 0;
+    if (src->aspect != VK_IMAGE_ASPECT_COLOR_BIT || dst->aspect != VK_IMAGE_ASPECT_COLOR_BIT) return 0;
+    if (src->samples != 1 || dst->samples != 1 || src->depth != 1 || dst->depth != 1) return 0;
+    if (src->levels != dst->levels || src->layers != dst->layers) return 0;
+    if (src->h != dst->h || (uint64_t)src->w * src->f.bpb != (uint64_t)dst->w * dst->f.bpb) return 0;
+    int sl = (src->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) != 0;
+    int dl = (dst->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) != 0;
+    if (sl != dl) return 0;
+    if (sl && src->d.stride && dst->d.stride && src->d.stride != dst->d.stride) return 0;
+    return 1;
+}
+static int alias_sync_match(const vka_img *src, const vka_img *dst) {
+    return bc_alias_match(src, dst) || bpb_alias_match(src, dst);
+}
 // PEANUTS begin: which queued BC alias writes a draw or dispatch reads (PR #824)
 static int bc_sync_src_matches_read_locked(vka_img *src, int id) {
     const treg_ent *te = treg_lookup(id);
     if (id <= 0 || !te->t.serial || te->t.mem != src->mem || treg_dead(id, te)) return 0;
     smap_ent *e = map_get(te->t.serial);
-    return e && e->im && e->im->inited && !img_pool_dead(e->im) && bc_alias_match(src, e->im);
+    return e && e->im && e->im->inited && !img_pool_dead(e->im) && alias_sync_match(src, e->im);
 }
 static int bc_sync_src_matches_reads_locked(vka_img *src, const int *ids, int n) {
     for (int i = 0; i < n; i++) if (bc_sync_src_matches_read_locked(src, ids[i])) return 1;
@@ -1960,7 +1979,7 @@ static void bc_sync_queue_rect_locked(vka_img *src, const bc_rect *rc) {
     if (g_nbc_sync >= 64) { static _Atomic int full; if (!atomic_exchange(&full, 1)) VRED("bc alias sync: more than 64 images wait for a copy into their block-compressed alias; the rest are skipped until the queue drains"); return; }   // PEANUTS
     int has_dst = 0, lk;
     for (vka_img *o = live_first(src->mem, &lk); o; o = live_next(o, src->mem, &lk))
-        if (bc_alias_match(src, o)) { has_dst = 1; break; }
+        if (alias_sync_match(src, o)) { has_dst = 1; break; }
     if (!has_dst) return;
     src->refs++;
     bc_ent *en = &g_bc_sync[g_nbc_sync++];
@@ -1980,7 +1999,36 @@ static void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, v
         if (nids && (bc_sync_kept_locked(src, keep, nkeep) || !bc_sync_src_matches_reads_locked(src, ids, nids))) { g_bc_sync[nk++] = ent; continue; }
         if (src->inited && !img_pool_dead(src) && src->mem) {
             int lk_bc; for (vka_img *dst = live_first(src->mem, &lk_bc); dst; dst = live_next(dst, src->mem, &lk_bc)) {
-                if (!dst->inited || img_pool_dead(dst) || !bc_alias_match(src, dst)) continue;
+                if (!dst->inited || img_pool_dead(dst)) continue;
+                int is_bpb = bpb_alias_match(src, dst);
+                if (!is_bpb && !bc_alias_match(src, dst)) continue;
+                if (is_bpb) {   // PEANUTS: cross-bpb uncompressed alias (e.g. R8 <-> RGBA8 at the same storage): copy through a scratch buffer
+                    uint32_t copied = 0;
+                    for (uint32_t l = 0; l < src->levels; l++) {
+                        uint32_t sw = src->w >> l ? src->w >> l : 1, sh = src->h >> l ? src->h >> l : 1;
+                        uint32_t dw = dst->w >> l ? dst->w >> l : 1, dh = dst->h >> l ? dst->h >> l : 1;
+                        if (sh != dh || (uint64_t)sw * src->f.bpb != (uint64_t)dw * dst->f.bpb) break;
+                        uint64_t bytes = (uint64_t)sw * src->f.bpb * sh * src->layers;
+                        vka_span sp;
+                        if (!vka_scratch(bytes, 16, &sp)) break;
+                        if (!any_bc) { vka_barrier(cb); any_bc = 1; }
+                        VkBufferImageCopy r_src = { sp.off, 0, 0, {src->aspect, l, 0, src->layers}, {0, 0, 0}, {sw, sh, 1} };
+                        vk.vkCmdCopyImageToBuffer(cb, src->img, VK_IMAGE_LAYOUT_GENERAL, sp.buf, 1, &r_src);
+                        vka_barrier(cb);
+                        VkBufferImageCopy r_dst = { sp.off, 0, 0, {dst->aspect, l, 0, dst->layers}, {0, 0, 0}, {dw, dh, 1} };
+                        vk.vkCmdCopyBufferToImage(cb, sp.buf, dst->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r_dst);
+                        copied++;
+                    }
+                    if (copied) {
+                        dst->gpu_owned = 1;
+                        static _Atomic int n_bpb;
+                        if (atomic_fetch_add(&n_bpb, 1) < 8)
+                            VLOG("bpb alias sync: %s (%u lv) src serial=%llu (%ux%u fmt=%d bpb=%u) -> dst serial=%llu (%ux%u fmt=%d bpb=%u) mem=%p",
+                                 where ? where : "ordered", copied, (unsigned long long)src->serial, src->w, src->h, src->f.vk, src->f.bpb,
+                                 (unsigned long long)dst->serial, dst->w, dst->h, dst->f.vk, dst->f.bpb, (const void *)src->mem);
+                    }
+                    continue;
+                }
                 if (!any_bc) { vka_barrier(cb); any_bc = 1; }
                 VkImageCopy reg[16]; uint32_t nreg = 0;
                 if (!ent.full && ent.nrect) {   // PEANUTS: copy only the updated subrects (e.g. RVT page tiles)
@@ -2488,9 +2536,9 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             im->vmin = vmin;
             live_add(im);
             if (atomic_load_explicit(&vka_rb_track, memory_order_relaxed)) rb_created_locked(im);   // PEANUTS: texture readback: nothing of it is copied out before this batch is on the queue (vka_readback.inc)
-            if (compressed(&im->f) && im->mem) { // PEANUTS (PR #167)
+            if (im->mem) { // PEANUTS (PR #167 + cross-bpb uncompressed alias sync)
                 int lk_bc; for (vka_img *o = live_first(im->mem, &lk_bc); o; o = live_next(o, im->mem, &lk_bc))
-                    if (o->gpu_owned && bc_alias_match(o, im)) bc_sync_queue_locked(o);
+                    if (o->gpu_owned && alias_sync_match(o, im)) bc_sync_queue_locked(o);
             }
             big_note(im, t);
             // Its first content through the upload batch when cb is the replay's (vka_dev.c "Upload batches"): staging that retires on the batch's own completion

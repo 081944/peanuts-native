@@ -56,13 +56,23 @@ final class AutoLaunch {
             if (!game.isEmpty()) dev.peanuts.build.GameEnv.ensureBuildId(c, titleId, new File(game));
             if (!titleId.equals(o.optString("title_id", ""))) return;
             String code = o.optString("language", "");
-            if (!java.util.Arrays.asList(GameLanguage.CODES).contains(code)) return;
-            String marker = "auto_language_seeded@" + titleId;
             android.content.SharedPreferences prefs = Prefs.of(c);
-            if (prefs.getBoolean(marker, false)) return;
-            // Preserve an existing choice. The marker also preserves a later return to Phone language.
-            if (Prefs.gameLang(c, titleId) == null) Prefs.gameLang(c, titleId, code);
-            prefs.edit().putBoolean(marker, true).commit();
+            if (java.util.Arrays.asList(GameLanguage.CODES).contains(code)) {
+                String marker = "auto_language_seeded@" + titleId;
+                if (!prefs.getBoolean(marker, false)) {
+                    // Preserve an existing choice. The marker also preserves a later return to Phone language.
+                    if (Prefs.gameLang(c, titleId) == null) Prefs.gameLang(c, titleId, code);
+                    prefs.edit().putBoolean(marker, true).commit();
+                }
+            }
+            Integer rs = ResScale.codeOf(o.optString("res_scale", ""));
+            if (rs != null) {
+                String rsMarker = "auto_res_scale_seeded@" + titleId;
+                if (!prefs.getBoolean(rsMarker, false)) {
+                    if (!ResScale.own(c, titleId)) ResScale.set(c, titleId, rs);
+                    prefs.edit().putBoolean(rsMarker, true).commit();
+                }
+            }
         } catch (Exception e) {
             // Generic APKs have no per-game config. An unavailable settings folder is checked at launch.
         }
