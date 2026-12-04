@@ -882,6 +882,9 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
         return 1;
     }
     int ci = c->ci; uint32_t nl = c->nl; VkRect2D rc = c->rc;
+    // PEANUTS: mid-pass vkCmdClearAttachments on depth/stencil in dynamic rendering leaves stale LRZ/depth on Turnip
+    // (Disco Elysium UI quads at z=0 with GREATER_OR_EQUAL are rejected over 3D geometry); end the pass and clear outside.
+    if (ci < 0 && V.driver_id == VK_DRIVER_ID_MESA_TURNIP) return 0;
     if (ci >= 0 ? ci >= 8 || !R.cf[ci] || R.cnl[ci] != nl || nl != R.layers : ((c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) && !R.df) || ((c->asp & VK_IMAGE_ASPECT_STENCIL_BIT) && !R.sf) || R.dnl != nl || nl != R.layers) return 0;
     if ((uint32_t)rc.offset.x + rc.extent.width > R.area.extent.width || (uint32_t)rc.offset.y + rc.extent.height > R.area.extent.height) return 0;
     VkClearAttachment ca = {c->asp, ci >= 0 ? (uint32_t)ci : 0, c->in}; VkClearRect cr = {rc, 0, nl};
