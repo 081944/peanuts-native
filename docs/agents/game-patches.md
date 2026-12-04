@@ -51,6 +51,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `game` → `host` | present snapshots | rendering | gap | judgement | 1 | `present_snap`: [The Legend of Zelda: Breath of the Wild](../../dm/games/01007EF00011E000/README.md) | a setting the game was tested with: a default for every game after `regress.py check` on the games |
 | `build` → `engine` | RedpointEOS without an EOS platform: a null object's delegate registration skipped | runtime | gap | judgement | 1 | [Tetris Effect: Connected](../../dm/games/0100DE501433A000/README.md) | Redpoint's EOS online subsystem plugin for Unreal, which any game shipping it has: its registration function could be found by the plugin's L"RedpointEOS" name and a fingerprint |
 | `build` → `engine` | Unity QualitySettings.vSyncCount held at 1 | frame rate | gap | judgement | 1 | [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md) | an IL2CPP player registers the setter by its icall name, so the place can be found in any Unity game; holding it at 1 stays this profile's choice (its logic steps by the count) |
+| `build` → `game` | Docked 1280x720 output resolution in r.SetRes sink | rendering | gap | checked: 1.0.1 (v65536) main disassembly at main+0x2e10b74 (CVarSetRes sink) | 1 | [LIVE A LIVE](../../dm/games/0100C29017106000/README.md) | keeps SwitchConsole graphics profile (AO/grass) while lowering output from 1920x1080 to 1280x720 |
 | `build` → `game` | dress-up slots: an empty slot skips the call that reads its handle | race | gap | judgement | 1 | [Pokémon Shield](../../dm/games/01008DB008C2C000/README.md) | the game's own dress-up function: its four call sites can be found by the function's fingerprint in another build |
 | `build` → `game` | extra cups: cup table, track maps, names, pictures, pass check, cup select page 2, track records | runtime | gap | judgement | 1 | [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md) | the game's own cup and track tables, read in many functions of this build; function fingerprints of those readers would carry the rows to 4.0.0 |
 | `build` → `game` | frame limiter 30 → 60 fps and the 1/60 update step | frame rate | gap | judgement | 1 | [DARK SOULS: REMASTERED](../../dm/games/01004AB00A260000/README.md) | the game's own limiter constant and fixed step |
@@ -105,6 +106,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Fire Emblem Engage](#fire-emblem-engage) | 1 | 0 | 0 | 0 | 0 | `build` → `engine` |
 | [Fire Emblem: Three Houses](#fire-emblem-three-houses) | 12 | 0 | 0 | 0 | 0 | `build` → `game`, `build` → `host` |
 | [Hyrule Warriors: Age of Calamity](#hyrule-warriors-age-of-calamity) | 0 | 0 | 6 | 0 | 0 | `build` → `game` |
+| [LIVE A LIVE](#live-a-live) | 3 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Luigi's Mansion 3](#luigis-mansion-3) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
 | [Mario + Rabbids Kingdom Battle](#mario--rabbids-kingdom-battle) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Mario + Rabbids® Sparks of Hope](#mario--rabbids-sparks-of-hope) | 7 | 0 | 0 | 0 | 0 | `build` → `game` ×2 |
@@ -425,6 +427,17 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
   - frame step `+0xf87894`: interface frame counter: the update's 1/60 s frames, not 2 a call (state +0x40 the fraction)
   - frame step `+0x166dab4`: KIDS frame task: fps and the frame-rate block's ints = the cap, vsyncs per update marked; the block's float fps and the device frame rate follow the last update's measured vsyncs; the mud scripts step this update when a new 1/30 s tick began (state page target fps; 0 = the game's 30)
   - frame step `+0x166dc60`: KIDS frame task: the frame-rate object's steps × its fps × the vsyncs the update took (measured, at most 2) / 60 (state page target fps; 0 = as the game sets them)
+
+### LIVE A LIVE
+
+[LIVE A LIVE](../../dm/games/0100C29017106000/README.md), `0100C29017106000`, [patches.py](../../dm/games/0100C29017106000/patches.py).
+
+- **`build` → `game`**, rendering, gap, checked: 1.0.1 (v65536) main disassembly at main+0x2e10b74 (CVarSetRes sink): Docked 1280x720 output resolution in r.SetRes sink. Keeps SwitchConsole graphics profile (AO/grass) while lowering output from 1920x1080 to 1280x720
+
+- **1.0.1 `main`** `74f3ceda…` ([patches.py:8](../../dm/games/0100C29017106000/patches.py#L8))
+  - cut `+0x2e10be0`: r.SetRes sink: ldr w20, [sp, #0xc] -> mov w20, #1280 (Docked 720p width)
+  - cut `+0x2e10bfc`: r.SetRes sink: ldr w21, [sp, #8] -> mov w21, #720 (Docked 720p height, path 1)
+  - cut `+0x2e10c20`: r.SetRes sink: ldr w21, [sp, #8] -> mov w21, #720 (Docked 720p height, path 2)
 
 ### Luigi's Mansion 3
 

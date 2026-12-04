@@ -24,6 +24,7 @@ romfs_marker	Richard/Content/Paks/Richard-Switch.pak
 zip_store	.bk2:.pak:.metallib
 
 # ---- Graphics ----
+# Docked (console) mode with 1280x720 output resolution (patches.py overrides r.SetRes parsed WxH to 1280x720 while keeping SwitchConsole quality).
 # 60 fps (30 on the Switch): UE4.27 Switch device profile caps at 30; host writes t.MaxFPS 60 and rhi.SyncInterval 1 into UE4 console variables (hle_fpslock.c).
 fps_target	60
 
