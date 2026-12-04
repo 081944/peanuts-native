@@ -31,6 +31,12 @@ mem_stack	0x10000000
 app_pool	0xCD500000
 sys_resource	0x1000000
 
+# ---- Frame rate ----
+# PEANUTS: display pacing (method A). FPSLocker Warehouse lists Disco Elysium - The Final Cut as needing no patch; Unity steps by elapsed time and requests present interval 2.
+present_interval	display
+fps_limit	60
+fps_limit_max	120
+
 # ---- Shader split ----
 shader_groups	/Data/=data
 shader_note	Disco Elysium - The Final Cut shaders
