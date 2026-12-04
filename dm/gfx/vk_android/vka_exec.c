@@ -22,7 +22,7 @@ typedef struct { uint64_t serial; p_set_rt rt; tex_t rt_color[8], rt_depth; int 
 static qstate S;
 enum { NQS = 8 };
 static qstate g_qs[NQS]; static int g_nqs;
-enum { NSLOT = 32 };   // PEANUTS: 32 (was 8) so multi-submission games (e.g. VC4's 29/frame) do not stall mid-frame on slot reuse
+enum { NSLOT = VKA_NSLOT };   // PEANUTS: 32 (was 8) so multi-submission games (e.g. VC4's 29/frame) do not stall mid-frame on slot reuse
 enum { NCHUNK = 32 };
 static struct { VkCommandBuffer cb; uint64_t fence; VkCommandBuffer x[NCHUNK]; VkFence vf; int vf_on; } g_slot[NSLOT];   // vf: set when its commit had no timeline signal (vf_on)   // x: the command buffers a submission goes on in once it hands its first part to the queue (chunk)
 static unsigned g_slot_i;
@@ -426,7 +426,7 @@ static struct { PFN_vkCreateQueryPool create; PFN_vkCmdResetQueryPool reset; PFN
 static VkQueryPool g_qp; static int g_ts_ok = -1; static double g_ts_ns;   // nanoseconds per tick
 enum { GRING = 64 };
 static struct { _Atomic uint64_t frame, ns, t0, t1, span; _Atomic int pending; } g_gpu[GRING];
-static uint64_t g_slot_frame[8]; static uint8_t g_slot_ts[8]; static uint32_t g_slot_parts[8]; static uint32_t g_part_seen;
+static uint64_t g_slot_frame[NSLOT]; static uint8_t g_slot_ts[NSLOT]; static uint32_t g_slot_parts[NSLOT]; static uint32_t g_part_seen;
 enum { QPS = 2 * (NCHUNK + 1) };   // queries a slot: a top and a bottom per part
 static int ts_init(void) {
     if (g_ts_ok >= 0) return g_ts_ok;
@@ -484,7 +484,7 @@ int mtl_gpu_span(uint64_t f, uint64_t *t0, uint64_t *t1) { (void)f; if (t0) *t0 
 void vka_perf_thread(int nice);   // vka_perf.c
 // What each recent submission held, by fence, for the [RED] lines of a GPU hang (vka_dev.c hang_declare): every submission from the first one not done (fence) on, with
 // how long before the hang it was handed to the queue (a device loss leaves the timeline unreadable: fence is then the first after the last one published done)
-enum { NHREC = 16 };
+enum { NHREC = VKA_NSLOT };
 static struct { uint64_t fence, frame, queue, draws, ops, skipped, t_ns, sub_ns; } g_hrec[NHREC];
 static uint64_t g_sub_draws0, g_sub_ops0, g_sub_skip0, g_sub_t0;
 void vka_exec_hang_report(uint64_t fence) {
