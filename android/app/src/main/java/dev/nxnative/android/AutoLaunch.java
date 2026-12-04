@@ -76,7 +76,7 @@ final class AutoLaunch {
             if (o.has("lsfg")) {
                 String lsfgMarker = "auto_lsfg_seeded@" + titleId;
                 if (!prefs.getBoolean(lsfgMarker, false)) {
-                    SharedPreferences.Editor ed = prefs.edit().putBoolean(lsfgMarker, true);
+                    android.content.SharedPreferences.Editor ed = prefs.edit().putBoolean(lsfgMarker, true);
                     if (!prefs.contains("lsfg")) ed.putBoolean("lsfg", o.optBoolean("lsfg", false));
                     int mult = o.optInt("lsfg_mult", 0);
                     if ((mult == 2 || mult == 3 || mult == 4) && !prefs.contains("lsfg_mult")) ed.putInt("lsfg_mult", mult);
