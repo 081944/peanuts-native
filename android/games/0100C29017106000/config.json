@@ -1,0 +1,9 @@
+{
+  "slug": "lal",
+  "label": "LIVE A LIVE",
+  "icon": "ic_lal",
+  "game": "/sdcard/Games/LiveALive/LiveALive.nup",
+  "pack": "/sdcard/Games/LiveALive/android-pack",
+  "save": "/sdcard/Games/LiveALive/save",
+  "pack_engine": "fake"
+}

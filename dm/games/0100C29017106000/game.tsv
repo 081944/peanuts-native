@@ -1,0 +1,40 @@
+# Game profile of LIVE A LIVE (Switch, JP/Asia edition, update 1.0.1 = v65536).
+# Format: see dm/games/README.md
+# Square Enix / historia, Unreal Engine 4.27 (one pak with shaders inline in cooked packages), NintendoSDK 12.3.2, NVN, Bink 2 movies.
+# Modules: main + subsdk0 (NintendoSDK_movie 12.3.2) + sdk (NintendoSDK 12.3.2).
+
+# ---- Identity ----
+title_id	0100C29017106000
+program_id	0100C29017106000
+
+# ---- App ----
+name	LIVE A LIVE
+ipa	LiveALive.ipa
+app_category	public.app-category.role-playing-games
+pad_layout	full
+
+# ---- Versions ----
+build	v65536	1.0.1	main=74f3ceda545e5dee5e1a09cb08ba3a15	subsdk0=dade22cfe6f24efe62d76409522c850b	sdk=5bcf525f24eb28658a8d67ac27800d9b
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	Richard/Content/Paks/Richard-Switch.pak
+zip_store	.bk2:.pak:.metallib
+
+# ---- Graphics ----
+# 60 fps (30 on the Switch): UE4.27 Switch device profile caps at 30; host writes t.MaxFPS 60 and rhi.SyncInterval 1 into UE4 console variables (hle_fpslock.c).
+fps_target	60
+
+# ---- Memory ----
+# Same Unreal Engine 4.27 + SDK 12.3.2 layout as OCTOPATH TRAVELER II (NPDM declares 80 MB system resource).
+mem_reserve	0xF0000000
+mem_alias	0xC8000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x5000000
+
+# ---- Shader split ----
+shader_groups	GlobalShaderCache=global #Engine/=engine #Richard/=game
+shader_note	LIVE A LIVE shaders

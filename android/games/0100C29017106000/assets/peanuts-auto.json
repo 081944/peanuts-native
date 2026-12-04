@@ -1,0 +1,10 @@
+{
+  "title_id": "0100C29017106000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/LiveALive/LiveALive.nup",
+  "pack": "/sdcard/Games/LiveALive/android-pack",
+  "save": "/sdcard/Games/LiveALive/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
