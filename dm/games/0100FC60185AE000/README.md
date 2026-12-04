@@ -11,7 +11,15 @@ Asian release of [Mario + Rabbids Sparks of Hope](../0100317013770000/README.md)
 - Base + update `1.6.2225577` (`v393216`, 325 RomFS files, 5.33 GB) plus 4 bundled DLC packages (`0100fc60185af001`, `0100fc60185af005`, `0100fc60185af006`, `0100fc60185af007`). All assets live in Snowdrop `.sdfdata` slices.
 - Shaders: 23,282 unique (`281` compute, `2,601` pixel, `20,400` vertex; 24,679 SPIR-V modules, every one valid for `spirv-val --target-env vulkan1.3`, 0 errors).
 
+## Frame rate
+
+- **Current: 60 fps (`present_interval display`, `fps_limit 60`, `fps_limit_max 120`).** FPSLocker Warehouse lists this exact `main` (`2545826CA04FC82C`, `1.6.2225577`) as needing no engine patch: the game requests present interval 2 and steps by elapsed time. Verified on AYN Thor (Adreno 740, Android 13, bundled Turnip v26.0.0-R8): menus hold 60.0 fps and the opening castle grounds run at 57–60 fps (GPU busy p50 15.8–16.2 ms).
+
+## Rendering
+
+- **Resolved: pitch-black shadows and blown-out auto-exposure when standing in shadow.** Snowdrop's SSAO pass (`5422071412303eca`) writes a linear `640x360` `R8_UNORM` buffer (stride 640), and the horizontal blur pass (`507c0f4758bdf725`) samples the exact same memory address as a linear `160x360` `RGBA8_UNORM` texture (stride 640, packing 4 horizontal `R8` samples per `RGBA8` texel) before the vertical blur (`ce069865a9f9f86d`) writes back to the `640x360` `R8_UNORM` target sampled by deferred lighting (`4ee0c8b51bec5171`). Because `vka_tex.c` only synced uncompressed-to-BC aliases, the `160x360` `RGBA8` alias stayed all zeros, zeroing the final SSAO buffer and multiplying all ambient/indirect lighting by zero. Fixed in `dm/gfx/vk_android/vka_tex.c` (`bpb_alias_match` + scratch buffer `vkCmdCopyImageToBuffer` / `vkCmdCopyBufferToImage` sync); verified on AYN Thor (Turnip v26.0.0-R8) in the castle grounds with soft ambient-lit shadows restored.
+
 ## Android dedicated APK
 
 - Dedicated debug package `dev.nxnative.android.mrsoh` (`android/games/0100FC60185AE000/`), auto-launching `/sdcard/Games/MarioRabbidsSparksOfHope/MarioRabbidsSparksOfHope.nup` (`update/393216/romfs` + 4 DLCs, Zstd level 3, 7.87 GiB) with `/sdcard/Games/MarioRabbidsSparksOfHope/android-pack` (278.2 MiB) and `/sdcard/Games/MarioRabbidsSparksOfHope/save`, `language: zh-Hans`.
-- Verified on Adreno 740 (Android 13, bundled Turnip): boots cleanly from the `.nup` to the Simplified Chinese title screen ("马力欧+疯狂兔子 星耀之愿", "按 A"). Detailed frame-rate logcat collection was skipped because the device disconnected after the capture run.
+- Verified on AYN Thor (Adreno 740, Android 13, bundled Turnip v26.0.0-R8): boots cleanly from the `.nup` into the castle grounds at 57–60 fps with shadows and ambient lighting rendering normally.

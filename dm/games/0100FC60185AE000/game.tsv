@@ -30,6 +30,12 @@ app_pool	0xCD500000
 # the NPDM declares 16 MB of system resource
 sys_resource	0x1000000
 
+# ---- Frame rate ----
+# PEANUTS: display pacing (method A). FPSLocker Warehouse lists this exact main (2545826CA04FC82C, 1.6.2225577) as needing no patch; the game asks for present interval 2 and steps by elapsed time.
+present_interval	display
+fps_limit	60
+fps_limit_max	120
+
 # ---- Shader split ----
 shader_groups	/moria/=moria
 shader_note	Mario + Rabbids® Sparks of Hope shaders (provisional profile)
