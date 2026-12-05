@@ -44,7 +44,7 @@ CI runs the Peanuts checks on every pull request (`.github/workflows/peanuts.yml
 
 1. **Unit tests**: `make -C dm/host/tests GAME=<id> run`, and `make -C dm/gfx/tests GAME=<id> run` when the change reaches graphics or the shader chain. The maintainer runs them on macOS, so new tests must pass there: no `-no-pie`, no AddressSanitizer leak detection, no Linux-only flags such as `MAP_FIXED_NOREPLACE`.
 2. **Python tests**: `DM_GAME=<id> python3 -m unittest discover -s dm/tools/tests`. They include the launcher's JVM tests (`test_android_*.py`) and the docs check (`test_docs.py`).
-3. **Phone runs** with the test app (`dev.nxnative.android`, [android/TESTING.md](android/TESTING.md)): about 20 s of play past the level load, on the system driver **and** on a Turnip driver ([Custom GPU drivers](android/README.md#custom-gpu-drivers)). Name the games, their versions, the phone and both drivers, and the numbers before and after when the change is about speed, memory, power or heat. Use a copied save, never your only one ([Saves](android/TESTING.md#saves)).
+3. **Phone runs** with the test app (`dev.nxnative.android`, [android/TESTING.md](android/TESTING.md)): about 20 s of play past the level load, on a Turnip driver ([Custom GPU drivers](android/README.md#custom-gpu-drivers)). Name the games, their versions, the phone and the driver, and the numbers before and after when the change is about speed, memory, power or heat. Use a copied save, never your only one ([Saves](android/TESTING.md#saves)).
 
 Say what was not checked too.
 

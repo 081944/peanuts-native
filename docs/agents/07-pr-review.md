@@ -20,7 +20,7 @@ What an agent checks before a contributor's pull request is merged into the Andr
 5. **Apply.** `git merge-tree --write-tree <integration branch> <PR head>` for conflicts; the PR's diff against its own merge-base, not against the branch tip (a newer tip makes unrelated files look reverted).
 6. **Read the code** against the rules: general fixes over game-specific rules, root cause over workaround, fixed addresses gated by build ID, no debugging left on by default, no new switch without its row in `docs/env_switches.tsv`, no duplicate of a path the branch already has. For a large PR, one reader for the host and Vulkan replay, one for the shader chain.
 7. **Build and test on the merged tree**, never on the PR's own tree: `make -C dm/host/tests GAME=<id> run`, `make -C dm/gfx/tests GAME=<id> run`, the Python suite (`python3 -m unittest discover -s dm/tools/tests`), `dm/tools/env_switches.py --check`, and an NDK syntax check of the touched C files with the host's flags. Compare with the same run on the branch without the PR: a failure the branch already has is reported as such, not as the PR's. New tests must run on macOS, where these checks run.
-8. **Phone runs** only through the maintainer's test rounds, on the system driver and a Turnip driver ([06](06-dev-loop.md#checking-a-change-for-android)); a PR's own run on one driver does not replace them.
+8. **Phone runs** only through the maintainer's test rounds, on Turnip ([06](06-dev-loop.md#checking-a-change-for-android)); a PR's own run does not replace them.
 9. **Scan** every blob the PR adds or changes for private strings and game data, binaries included.
 
 ## The report

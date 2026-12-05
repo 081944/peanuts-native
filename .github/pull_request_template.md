@@ -13,7 +13,7 @@ Depends on: #<!-- the open pull request this one needs first, or delete the line
 - Unit tests: <!-- e.g. make -C dm/host/tests GAME=<id> run; make -C dm/gfx/tests GAME=<id> run -->
 - Python tests: <!-- e.g. python3 -m unittest discover -s dm/tools/tests (includes the launcher's JVM tests, test_android_*.py) -->
 - Phone runs on the test app: <!-- game, title ID and version; about 20 s of play past the level load; new [RED] lines, crashes, frame times -->
-- GPU drivers: <!-- the system driver and a Turnip driver (DM_VK_DRIVER), with versions -->
+- GPU driver: <!-- the Turnip driver (DM_VK_DRIVER), with its version -->
 - Tested on: <!-- phone, chip, RAM and Android version, e.g. Snapdragon 8 Elite Gen 5, 16 GB, Android 16 --> <!-- PEANUTS: Tested on -->
 - Measurements before and after, where the change is about speed, memory, power or heat
 
