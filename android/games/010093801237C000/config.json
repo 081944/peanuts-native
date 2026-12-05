@@ -1,0 +1,9 @@
+{
+  "slug": "dread",
+  "label": "Metroid Dread",
+  "icon": "ic_dread",
+  "game": "/sdcard/Games/MetroidDread/dread.nup",
+  "pack": "/sdcard/Games/MetroidDread/android-pack",
+  "save": "/sdcard/Games/MetroidDread/save",
+  "pack_engine": "fake"
+}

@@ -1,0 +1,9 @@
+{
+  "title_id": "010093801237C000",
+  "game": "/sdcard/Games/MetroidDread/dread.nup",
+  "pack": "/sdcard/Games/MetroidDread/android-pack",
+  "save": "/sdcard/Games/MetroidDread/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
