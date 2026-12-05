@@ -15,6 +15,11 @@ dm/games/*/cb_extent.tsv
 /.bananative-env
 /.local/signing/
 
+# WorkBuddy's local session data (memory, logs): belongs to the machine, not the repository
+.workbuddy/
+# Each game APK's build output (scripts/build_game_apk.py writes android/games/<id>/out/)
+android/games/*/out/
+
 # Internal notes: kept in the private repository only
 /internal/
 HANDOFF*.md
