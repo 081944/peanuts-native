@@ -1,0 +1,9 @@
+{
+  "slug": "cuphead",
+  "label": "Cuphead",
+  "icon": "ic_cuphead",
+  "game": "/sdcard/Games/Cuphead/Cuphead.nup",
+  "pack": "/sdcard/Games/Cuphead/android-pack",
+  "save": "/sdcard/Games/Cuphead/save",
+  "pack_engine": "fake"
+}
