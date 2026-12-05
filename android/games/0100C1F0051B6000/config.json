@@ -1,0 +1,9 @@
+{
+  "slug": "tropicalfreeze",
+  "label": "Donkey Kong Country: Tropical Freeze",
+  "icon": "ic_tropicalfreeze",
+  "game": "/sdcard/Games/DonkeyKongTropicalFreeze/TropicalFreeze.nup",
+  "pack": "/sdcard/Games/DonkeyKongTropicalFreeze/android-pack",
+  "save": "/sdcard/Games/DonkeyKongTropicalFreeze/save",
+  "pack_engine": "fake"
+}
