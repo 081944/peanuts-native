@@ -1,0 +1,10 @@
+{
+  "title_id": "01001E9023920000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/Trails1stChapter/Trails1stChapter.nup",
+  "pack": "/sdcard/Games/Trails1stChapter/android-pack",
+  "save": "/sdcard/Games/Trails1stChapter/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

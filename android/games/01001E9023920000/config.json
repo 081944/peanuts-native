@@ -1,0 +1,9 @@
+{
+  "slug": "trails",
+  "label": "Trails in the Sky 1st Chapter",
+  "icon": "ic_trails",
+  "game": "/sdcard/Games/Trails1stChapter/Trails1stChapter.nup",
+  "pack": "/sdcard/Games/Trails1stChapter/android-pack",
+  "save": "/sdcard/Games/Trails1stChapter/save",
+  "pack_engine": "fake"
+}

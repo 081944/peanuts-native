@@ -9,7 +9,8 @@ title_id	01001E9023920000
 program_id	01001E9023920000
 
 # ---- App ----
-name	Trails in the Sky 1st Chapter (AS)
+# The name the app shows (pack.tsv's name row, the game card): the table row's "Clouded Leopard build" says which release this is
+name	Trails in the Sky 1st Chapter
 ipa	01001e9023920000.ipa
 app_category	public.app-category.games
 
