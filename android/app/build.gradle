@@ -541,7 +541,8 @@ def nxFont = tasks.register('nxExtFont') {
     doLast {
         def out = nxFontOut.get().file('nintendo_ext.ttf').asFile
         out.parentFile.mkdirs()
-        def cmd = ['python3', tool.path, out.path, letters]
+        def py = System.getenv('NX_PYTHON3') ?: 'python3'
+        def cmd = [py, tool.path, out.path, letters]
         def p
         try { p = new ProcessBuilder(cmd).redirectErrorStream(true).start() } catch (IOException e) { p = null; logger.warn("[RED] nintendo_ext.ttf not made (python3: $e.message): button icons in game text will be drawn as '?'") }
         if (p != null) {
@@ -723,7 +724,8 @@ def modKitsAssets = layout.buildDirectory.dir('generated/nxmodkits/assets')
 def modKits = tasks.register('nxModKitsAssets') {
     def script = new File(repo, 'peanuts/scripts/kits.py')
     def out = modKitsAssets.get().dir('kits/mods').asFile
-    def cmd = ['python3', script.path, 'mods', 'build', out.path] + (nxKits == 'remote' ? ['--list-only'] : []) + nxGames.collectMany { ['--only', it] }
+    def py = System.getenv('NX_PYTHON3') ?: 'python3'
+    def cmd = [py, script.path, 'mods', 'build', out.path] + (nxKits == 'remote' ? ['--list-only'] : []) + nxGames.collectMany { ['--only', it] }
     inputs.files(script, new File(repo, 'peanuts/kits/mods'), new File(repo, 'android/app/src/main/java/dev/peanuts/mods/ModPort.java'))
     inputs.files(nxGames.collect { new File(repo, "dm/games/$it/mod_ports") })
     inputs.property('games', nxGames)
@@ -775,8 +777,9 @@ if (nxGenericHost) {
         inputs.files(releaseSeeds.values().findAll { it.isFile() })
         outputs.dir(genDir)
         doLast {
+            def py = System.getenv('NX_PYTHON3') ?: 'python3'
             def run = { List<String> args ->
-                def p = new ProcessBuilder(['python3', script.path] + args).directory(repo).redirectErrorStream(true).start()
+                def p = new ProcessBuilder([py, script.path] + args).directory(repo).redirectErrorStream(true).start()
                 def text = p.inputStream.text
                 if (p.waitFor() != 0) throw new GradleException("gen_runtime_profile.py ${args.join(' ')} failed:\n$text")
                 text
