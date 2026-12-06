@@ -48,19 +48,41 @@ final class AutoLaunch {
         }
     }
 
-    /** Seeds a dedicated edition's language once, after its portable settings are available. */
+    /** Seeds a dedicated edition's language once, after its portable settings are available, and refreshes PN_BUILD_ID for companion modules. */
     static void seedLanguage(Context c, String titleId) {
         try {
             JSONObject o = read(c);
+            String game = o.optString("game", "");
+            if (!game.isEmpty()) dev.peanuts.build.GameEnv.ensureBuildId(c, titleId, new File(game));
             if (!titleId.equals(o.optString("title_id", ""))) return;
             String code = o.optString("language", "");
-            if (!java.util.Arrays.asList(GameLanguage.CODES).contains(code)) return;
-            String marker = "auto_language_seeded@" + titleId;
             android.content.SharedPreferences prefs = Prefs.of(c);
-            if (prefs.getBoolean(marker, false)) return;
-            // Preserve an existing choice. The marker also preserves a later return to Phone language.
-            if (Prefs.gameLang(c, titleId) == null) Prefs.gameLang(c, titleId, code);
-            prefs.edit().putBoolean(marker, true).commit();
+            if (java.util.Arrays.asList(GameLanguage.CODES).contains(code)) {
+                String marker = "auto_language_seeded@" + titleId;
+                if (!prefs.getBoolean(marker, false)) {
+                    // Preserve an existing choice. The marker also preserves a later return to Phone language.
+                    if (Prefs.gameLang(c, titleId) == null) Prefs.gameLang(c, titleId, code);
+                    prefs.edit().putBoolean(marker, true).commit();
+                }
+            }
+            Integer rs = ResScale.codeOf(o.optString("res_scale", ""));
+            if (rs != null) {
+                String rsMarker = "auto_res_scale_seeded@" + titleId;
+                if (!prefs.getBoolean(rsMarker, false)) {
+                    if (!ResScale.own(c, titleId)) ResScale.set(c, titleId, rs);
+                    prefs.edit().putBoolean(rsMarker, true).commit();
+                }
+            }
+            if (o.has("lsfg")) {
+                String lsfgMarker = "auto_lsfg_seeded@" + titleId;
+                if (!prefs.getBoolean(lsfgMarker, false)) {
+                    android.content.SharedPreferences.Editor ed = prefs.edit().putBoolean(lsfgMarker, true);
+                    if (!prefs.contains("lsfg")) ed.putBoolean("lsfg", o.optBoolean("lsfg", false));
+                    int mult = o.optInt("lsfg_mult", 0);
+                    if ((mult == 2 || mult == 3 || mult == 4) && !prefs.contains("lsfg_mult")) ed.putInt("lsfg_mult", mult);
+                    ed.commit();
+                }
+            }
         } catch (Exception e) {
             // Generic APKs have no per-game config. An unavailable settings folder is checked at launch.
         }

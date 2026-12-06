@@ -99,6 +99,10 @@ HLE_FORCE("_ZN2nn4time23StandardUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE
 // GetCurrentTime reads the time service's shared memory, which the host never maps (an abort in MonotonicSystemClock::GetCurrentTime, sdk+0x4421cc on that build). On the host the user clock
 // is the host's own clock, so it is this one too; Adjust runs natively (it reads the user clock context, a host take-over) and only sets the SDK's copy
 HLE_FORCE("_ZN2nn4time25AdjustableUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", "adjustable user clock → host time(), as the user clock", Result, h_time_AdjGetCurrentTime, int64_t *out) { return h_time_GetCurrentTime(out); }
+// PEANUTS: AdjustableNetworkSystemClock::Adjust() and GetCurrentTime() ask the time service's shared memory (SDK 19, MGS Peace Walker aborts with 0x74 at sdk+0x42c55c);
+// answer from the host's user clock so offline games get a valid wall-clock anchor.
+HLE_FORCE("_ZN2nn4time28AdjustableNetworkSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", "adjustable network clock → host time(), as the user clock", Result, h_time_AdjNetGetCurrentTime, int64_t *out) { return h_time_GetCurrentTime(out); }
+HLE_FORCE("_ZN2nn4time28AdjustableNetworkSystemClock6AdjustEv", "adjustable network clock adjust; host clock needs no anchor", Result, h_time_AdjNetAdjust, void) { return RES_OK; }
 // The C library's real-time clock (SDK 17): clock_gettime(CLOCK_REALTIME) calls the source that nntimeStartup selects once time::Initialize succeeds (sdk+0x8e414: 1 = the standard user clock,
 // 2 = the adjustable one; 0, the system tick, before that), and std::chrono::system_clock::now() throws on its failure. The SDK's getters ask the time service: Ace Attorney Investigations
 // Collection called std::terminate at its first real-time read, right after the first-boot language dialog (main+0x3f3f68; found by armyja, GitHub issue #18). The host user clock, to the nanosecond
@@ -138,6 +142,9 @@ HLE_FORCE("_ZN2nn4time23StandardUserSystemClock21GetSystemClockContextEPNS0_18Sy
     pthread_mutex_unlock(&mu);
     return RES_OK;
 }
+// PEANUTS: network clock contexts → same as user clock context (avoids time-service 0x74 abort on SDK 19)
+HLE_FORCE("_ZN2nn4time26StandardNetworkSystemClock21GetSystemClockContextEPNS0_18SystemClockContextE", "network clock context → same as user clock context", Result, h_time_NetGetContext, uint8_t *out) { return h_time_GetContext(out); }
+HLE_FORCE("_ZN2nn4time28AdjustableNetworkSystemClock21GetSystemClockContextEPNS0_18SystemClockContextE", "adjustable network clock context → same as user clock context", Result, h_time_AdjNetGetContext, uint8_t *out) { return h_time_GetContext(out); }
 HLE_FORCE("_ZN2nn4time23StandardUserSystemClock3nowEv", "user clock → host time()", int64_t, h_time_now, void) {
     return user_now(); }   // PEANUTS: DM_FIXED_TIME is applied in host_now (issue #329)
 HLE_FORCE("_ZN2nn4time23StandardUserSystemClock9to_time_tERKNSt3__16chrono10time_pointINS0_17SystemClockTraitsENS3_8durationIlNS2_5ratioILl1ELl1EEEEEEE",
