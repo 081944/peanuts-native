@@ -10,7 +10,7 @@ Base game 1.0.0 (v0), SDK 8.2.1: the Korean / Traditional Chinese eShop release,
 | 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the block of the other games without virtual address memory: 256 MB in front + 256 MB alias region + 256 MB stack region + 3.25 GB heap region |
 | the 2 shaders it compiles at boot | the host's GLSLC capture, as for the western release | compiled at run time from GLSL sources in `main` |
 
-No `patches.py` and no `sdk_patches.py` cut: the game needed none on the western release, and its `sdk` is the same build (`5fd4f531…`).
+[`patches.py`](patches.py) lowers the docked window and render dimensions in `main` (`0x2f34f0`: `0x2f3514` / `0x2f3520`) from 1920×1080 to 1280×720 while preserving docked mode. No `sdk_patches.py` cut: its `sdk` is the same build (`5fd4f531…`).
 
 ## Files and shaders
 
