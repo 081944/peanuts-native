@@ -1,0 +1,10 @@
+{
+  "title_id": "0100DD301A686000",
+  "language": "zh-Hant",
+  "game": "/sdcard/Games/LollipopChainsawRePOP/LollipopChainsawRePOP.nup",
+  "pack": "/sdcard/Games/LollipopChainsawRePOP/android-pack",
+  "save": "/sdcard/Games/LollipopChainsawRePOP/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

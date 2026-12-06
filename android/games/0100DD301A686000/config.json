@@ -1,0 +1,9 @@
+{
+  "slug": "lollipop",
+  "label": "LOLLIPOP CHAINSAW RePOP",
+  "icon": "ic_lollipop",
+  "game": "/sdcard/Games/LollipopChainsawRePOP/LollipopChainsawRePOP.nup",
+  "pack": "/sdcard/Games/LollipopChainsawRePOP/android-pack",
+  "save": "/sdcard/Games/LollipopChainsawRePOP/save",
+  "pack_engine": "fake"
+}
