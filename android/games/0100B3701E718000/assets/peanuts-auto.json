@@ -1,0 +1,10 @@
+{
+  "title_id": "0100B3701E718000",
+  "language": "zh-Hant",
+  "game": "/sdcard/Games/RomancingSaGa2/RomancingSaGa2.nup",
+  "pack": "/sdcard/Games/RomancingSaGa2/android-pack",
+  "save": "/sdcard/Games/RomancingSaGa2/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

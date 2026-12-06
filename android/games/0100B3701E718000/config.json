@@ -1,0 +1,9 @@
+{
+  "slug": "rsaga2",
+  "label": "Romancing SaGa 2: Revenge of the Seven",
+  "icon": "ic_rsaga2",
+  "game": "/sdcard/Games/RomancingSaGa2/RomancingSaGa2.nup",
+  "pack": "/sdcard/Games/RomancingSaGa2/android-pack",
+  "save": "/sdcard/Games/RomancingSaGa2/save",
+  "pack_engine": "fake"
+}

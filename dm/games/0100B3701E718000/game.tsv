@@ -1,0 +1,39 @@
+﻿# Game profile of Romancing SaGa 2: Revenge of the Seven (Switch, update v196608 = 1.1.0 over the base game v0)
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title)
+# Square Enix, Unreal Engine 4 (IoStore containers and shader libraries), SDK 16.2.6, NVN, NintendoSDK_movie in subsdk0, 47 Bink 2 movies.
+# Status: provisional profile (dm/games/profile_guess.py from the survey, android/PER-GAME-NUP.md); the note (README.md) says what is a guess
+
+# ---- Identity ----
+title_id	0100B3701E718000
+program_id	0100B3701E718000
+
+# ---- App ----
+name	Romancing SaGa 2: Revenge of the Seven
+ipa	0100b3701e718000.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v196608	1.1.0	main=5d1d2676db1fea78e19f04ccd331d1e5	subsdk0=220d36873cbb6d5dc39a9a37127ea80d	sdk=a5cb2175cad2ca2afdd4c13577dbd079
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Game/Content/Paks/pakchunk0-Switch.ucas
+zip_store	.bk2:.pak:.txt:.ucas:.utoc:.metallib
+
+# ---- Memory ----
+# Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it, so a 64 GB alias region for the bring-up on the Mac. The rewriter cuts the allocator in any Unreal 4 / 5 main (dm/tools/ue_malloc.py) and gives the region what the alias region has room for (dm/tools/ue_region.py), so the phone takes a smaller guest block, as Octopath Traveler 0's profile (docs/reference/memory.md)
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 100 MB of system resource
+sys_resource	0x6400000
+
+# ---- Shader split ----
+# The shaders of the two IoStore containers pakchunk0/1-Switch.utoc / .ucas (uepak.py; the PC build decodes them with unoodle, DM_OODLE_OOZ): the engine's global shaders and the game's material shaders
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	0100B3701E718000 shaders
