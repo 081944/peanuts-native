@@ -33,7 +33,7 @@ sys_resource	0x0
 
 # ---- Presentation ----
 fps_target	60
-fps_hold	on
+fps_hold	off
 
 # ---- Shader split ----
 shader_groups	/shader/=shader /post_effect/=post_effect

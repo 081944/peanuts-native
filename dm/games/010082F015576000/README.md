@@ -9,7 +9,8 @@ Update 1.0.5 (`v327680`, JP release), SDK 10.9.0 (`nnSdk-10_9_0-Release`). Koei 
 | 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000`, `sys_resource 0x0` | [`game.tsv`](game.tsv) | the NPDM declares no system resource (META +0x14 = 0), so there is no virtual address memory |
 | `pad_layout full` | `game.tsv` | 3D camera on the right stick |
 | Frame step, `fps_target 60` | [`patches.py`](patches.py) `FRAME_STEP` (`main` `8bfbf5b8…`), [`game.tsv`](game.tsv) | 60 fps in gameplay (`main+0x39abf8` `1/60.0f`, `main+0x39b2d8` divisor `60`), automatically dropping back to 30 fps via `dm_movie_playing()` during MP4 cutscenes so videos play at 1× speed |
-| `fps_hold on` | `game.tsv` | holds late frames for smooth pacing |
+| `fps_hold off` | `game.tsv` | prevents transient heavy-scene GPU spikes from dropping gameplay from 60 to 30/20 fps while `dm_movie_playing()` still holds MP4 cutscenes at 30 fps |
+| Additive costumes (`costumes-expanded`), `DM_VK_CHUNK_PASS=0` | [`runtime_android.c`](runtime_android.c), [`costumes.inc`](costumes.inc) | appends 9 standalone mod costume/accessory options (reading `.gmpk` files from `<game>/mods/costumes-expanded/gmpk/` via `dm_game_fs_redirect`, keeping vanilla costumes and `GAMEDATA` untouched) and disables mid-pass chunking for 400+ draw 3D scenes |
 | `shader_groups /shader/=shader /post_effect/=post_effect` | `game.tsv` | GLSLC outputs in `shader/*.gspk` and `post_effect/*/*.kps` |
 
 ## Files and shaders

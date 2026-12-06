@@ -5,5 +5,6 @@
   "game": "/sdcard/Games/FatalFrameMOBW",
   "pack": "/sdcard/Games/FatalFrameMOBW/android-pack",
   "save": "/sdcard/Games/FatalFrameMOBW/save",
-  "pack_engine": "fake"
+  "pack_engine": "fake",
+  "generic_host": false
 }
