@@ -22,10 +22,9 @@ elseif(NOT GAME)
   message(FATAL_ERROR "GAME is not set: -DGAME=<base game title ID> (the profiles are in dm/games), -DNX_GAMES=<title ID>,… for one host per game, or -DNX_GENERIC_HOST=ON")
 endif()
 if(DEFINED ENV{NX_PYTHON3} AND NOT "$ENV{NX_PYTHON3}" STREQUAL "")
-  set(Python3_EXECUTABLE "$ENV{NX_PYTHON3}")   # PEANUTS: this host builds game.py with 3.12+ syntax; a registry Python 3.10 breaks it
-else()
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(Python3_EXECUTABLE "$ENV{NX_PYTHON3}")
 endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(HOST ${ROOT}/dm/host)
