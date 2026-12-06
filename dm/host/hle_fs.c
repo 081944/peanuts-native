@@ -760,7 +760,22 @@ static int aoc_dir(char *dir, size_t n, int index) {
     // PEANUTS: an <index>.nsp that is the add-on's own dump (encrypted, not upstream's plaintext NSP) is found by the loop above too and read through the dumps'
     // reader where the plaintext reader refuses it (img_open)
     if (base && *base && snprintf(dir, n, "%s/%d.img", base, index) < (int)n && !stat(dir, &st) && S_ISREG(st.st_mode)) return 1;
-    return base && *base && snprintf(dir, n, "%s/%d", base, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode);
+    if (base && *base && snprintf(dir, n, "%s/%d", base, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode)) return 1;
+    // PEANUTS: a RomFS mod overlay (<mod>/romfs in DM_ROMFS_OVERLAY) may ship virtual DLC markers beside it in <mod>/aoc/<index>/
+    const char *ov = getenv("DM_ROMFS_OVERLAY");
+    if (ov && *ov) {
+        const char *p = ov;
+        while (*p) {
+            const char *sep = strchr(p, ':'); size_t len = sep ? (size_t)(sep - p) : strlen(p);
+            while (len > 1 && p[len - 1] == '/') len--;
+            if (len > 6 && !memcmp(p + len - 6, "/romfs", 6)) {
+                if (snprintf(dir, n, "%.*s/aoc/%d", (int)(len - 6), p, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode)) return 1;
+            }
+            if (!sep) break;
+            p = sep + 1;
+        }
+    }
+    return 0;
 }
 // Whether add-on content <index> can be mounted: its DM_AOC_DIR entry is there and, for a .nup or a RomFS image, opens as an image (a .nup: an addon package of that
 // index with a RomFS, nup_image.h "aoc/<index>"; an image: complete). hle_misc.c aoc_load reports only these as owned, so a DLC that cannot be read is one [RED] line and
