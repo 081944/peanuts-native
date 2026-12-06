@@ -2,9 +2,9 @@
 
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
-The Asian release (base `v0`), with update `v196608` (the release names it 1.1.0) over it: SDK 16.2.6, Square Enix, **Unreal Engine 4** (IoStore containers with LZ4-compressed shader archives), NVN, `NintendoSDK_movie` in `subsdk0`. Modules `main`, `subsdk0`, `sdk`. The add-on `0100B3701E719001` (a bonus accessory set, 20 KB) is **not** in the `.nup`.
+The Asian release (base `v0`), with update `v196608` (the release names it 1.1.0) over it: SDK 16.2.6, Square Enix, **Unreal Engine 4** (IoStore containers with LZ4-compressed shader archives), NVN, `NintendoSDK_movie` in `subsdk0`. Modules `main`, `subsdk0`, `sdk`. The add-on `0100B3701E719001` (a bonus accessory set) is in the `.nup` as `addon/0100b3701e719001/romfs`: its RomFS holds one 3-byte `dummy.dat`, because the set is content the base already has and the add-on only carries the entitlement the game checks. The pack's `aoc 1` row gives it to the game.
 
-**Status (current): plays on an AYN Thor (Turnip 27 / Mesa 26.0.0-devel, driver ID 18), 60 fps in the field.** First run 2026-12-06 from a pack built on a PC: autosave notice, first-run brightness panel, the opening Bink movie with Chinese subtitles, the character choice, the tavern scene, then the first dungeon (`封印之地 內部`). 22,800 frames, no crash; the last 300-frame windows 0 dropped, `p99` 16.68 ms; 421 graphics + 21 compute pipelines with 0 failed; 0 audio underruns; footprint 2,498 MiB (peak 2,629). The tavern interior, the heaviest scene seen, sat at 48–54 fps. 13 `[RED]` lines, all the expected `not yet on Android` NVN stubs. Not run on the system driver. <!-- PEANUTS -->
+**Status (current): plays on an AYN Thor (Turnip 27 / Mesa 26.0.0-devel, driver ID 18), 60 fps in the field.** First run 2026-12-06 from a pack built on a PC: autosave notice, first-run brightness panel, the opening Bink movie with Chinese subtitles, the character choice, the tavern scene, then the first dungeon (`封印之地 內部`). 22,800 frames, no crash; the last 300-frame windows 0 dropped, `p99` 16.68 ms; 421 graphics + 21 compute pipelines with 0 failed; 0 audio underruns; footprint 2,498 MiB (peak 2,629). The tavern interior, the heaviest scene seen, sat at 48–54 fps. 13 `[RED]` lines, all the expected `not yet on Android` NVN stubs. The add-on `0100B3701E719001` is in the `.nup` and given to the game (`[nxlaunch] DLC 0100B3701E719001 v0 (add-on 1) …: given to the game`, `[dm] aoc: reporting 1 add-on contents {1}`, `fs mount aoc0`), 60 fps through the opening with 1 dropped frame of 298. Not run on the system driver. <!-- PEANUTS -->
 
 ## Builds
 
@@ -35,7 +35,7 @@ The survey's Unreal guess: `mem_reserve 0x1028000000`, `mem_alias 0x1000000000`,
 - A run on the system driver (Adreno's own Vulkan driver).
 - The tavern interior at 60: it needs 16.8–27 ms of GPU a frame there; `DM_VK_GPU_FLOOR` and the hold keep it at 48–54.
 - Longer play: battles, the overworld, the rest of the movies, saves and their reload.
-- The add-on (a bonus accessory set) is not packed; the game reports no add-ons (`[dlc-none]`).
+- The add-on is given to the game (`aoc: reporting 1 add-on contents {1}`, `fs mount aoc0`); the accessories it unlocks were not looked for in the item menu.
 - `pakchunk1-Switch.ucas` unscanned on the packing PC (above).
 - Language: the dump folder has no control data, so the profile seeds `zh-Hant`; the game's menus and subtitles came up in Traditional Chinese.
 
