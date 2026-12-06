@@ -948,7 +948,11 @@ uint32_t svc_thread_main_init(void) {
     pthread_key_create(&g_keythr, NULL);
     qos_map_init();
     { const char *e = getenv("DM_PREEMPT"); g_core_preempt = e ? atoi(e) != 0 : DM_GAME_CORE_PREEMPT == 1; }   // PEANUTS: 2 (core_preempt lock) is DM_CORE_LOCK, not core_preempt
+#ifdef __ANDROID__
+    { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e ? atoi(e) != 0 : 1; }   // PEANUTS: default on for Android (avoids 50 us nanosleep timer-slack stalls on every same-core wake handoff)
+#else
     { const char *e = getenv("DM_MAIN_HANDOFF_NOTIFY"); g_main_handoff_notify = e && atoi(e); }   // PEANUTS
+#endif
     if (g_main_handoff_notify) {
         wait_cv_init(&g_main_handoff_cv);
         LOG("main guest thread: notified same-core handoffs (DM_MAIN_HANDOFF_NOTIFY=1)");

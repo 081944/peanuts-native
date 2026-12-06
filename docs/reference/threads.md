@@ -77,7 +77,7 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 <!-- PEANUTS begin -->
 - **Symptom:** a movement and camera route drops frames while the guest main thread spends time in same-core handoff waits and the GPU has headroom.
 - **Cause:** a host sleep between scheduler predicate checks can delay guest main after a higher-priority peer has stopped holding the handoff.
-- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1`, the peer signals on leave or exit under the scheduler mutex. The waiter still checks the same runnable and priority predicates. A timed recheck covers asynchronous state changes. The Android launcher enables this for reviewed `android_thread_tuning` model and main-build pairs with host-managed pacing.
+- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1` (default on Android; `0` disables), the peer signals on leave or exit under the scheduler mutex. The waiter still checks the same runnable and priority predicates. A timed recheck covers asynchronous state changes.
 - **Check:** run `peanuts-sync` with notifications enabled and `SYNC_ARGS=--stops` to exercise pause and resume while a handoff is in progress.
 <!-- PEANUTS end -->
 
