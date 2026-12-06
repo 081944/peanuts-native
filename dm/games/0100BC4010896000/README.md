@@ -19,7 +19,7 @@ No `patches.py` and no `sdk_patches.py` cut: the game needed none on the western
 
 ## Found on this game
 
-Nothing yet: no host change was needed.
+- **Resolved (Android Vulkan): movies looped back and forth across their first 3 frames.** CRI Sofdec2 writes its decoded RGBA8 frames from the CPU into a ring of three 1920x1088 linear textures (`NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_IMAGE`) placed in a `CPU_NO_ACCESS` memory pool (`0xa1`). Metal's `tex_linear` backs all linear textures directly on the pool buffer, but `vka_tex.c` (`storage_mode`) downgraded `ST_TRACK` to `ST_FILL` for `CPU_NO_ACCESS` pools, so those 3 textures uploaded once and never re-uploaded. Keeping linear textures on `ST_TRACK` in `CPU_NO_ACCESS` pools fixes video playback (verified on Turnip at 30.0 fps).
 
 ## Open
 
