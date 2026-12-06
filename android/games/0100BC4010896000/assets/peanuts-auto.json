@@ -1,0 +1,10 @@
+{
+  "title_id": "0100BC4010896000",
+  "language": "zh-Hant",
+  "game": "/sdcard/Games/CatherineFullBody/CatherineFullBody.nup",
+  "pack": "/sdcard/Games/CatherineFullBody/android-pack",
+  "save": "/sdcard/Games/CatherineFullBody/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

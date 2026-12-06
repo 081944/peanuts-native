@@ -1,0 +1,27 @@
+# Catherine: Full Body, Asian release (`0100BC4010896000`)
+
+Base game 1.0.0 (v0), SDK 8.2.1: the Korean / Traditional Chinese eShop release, under its own title ID (its NACP supports `ko` and `zh-Hant` only). Atlus's GFD engine on NVN, as in the western release ([0100BF00112C0000](../0100BF00112C0000/README.md)), whose note covers the engine, the CRI middleware, the shader shapes and every fix the game needed. Modules `main`, `subsdk0` (GLSLC), `subsdk1` (NintendoSDK_movie) and `sdk`; `subsdk0`, `subsdk1` and `sdk` are the western builds, and `main` (`be55eb75…`) is not the western profile's 1.0.1a (`93a79c77…`), so the NSP script's lookup by main build does not find the western profile for it. This profile starts as a copy of the western one (same keys, same shader tables) with its own build row.
+
+## What it needs
+
+| Setting | Where | Why |
+|---|---|---|
+| `mem_used 0x6000000` (96 MB) | [`game.tsv`](game.tsv) | the rewritten modules take 92 MB, more than the default 64 MB; see [the western note, Memory](../0100BF00112C0000/README.md#memory) |
+| 4 GB layout: `mem_reserve 0x100000000`, `mem_alias 0x10000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the block of the other games without virtual address memory: 256 MB in front + 256 MB alias region + 256 MB stack region + 3.25 GB heap region |
+| the 2 shaders it compiles at boot | the host's GLSLC capture, as for the western release | compiled at run time from GLSL sources in `main` |
+
+No `patches.py` and no `sdk_patches.py` cut: the game needed none on the western release, and its `sdk` is the same build (`5fd4f531…`).
+
+## Files and shaders
+
+- Everything is in the same five CRI CPK archives as the western release; `romfs_marker` is `data/Model.cpk`.
+- The shader tables are the western release's: the GLSLC outputs of `data/shaders_binary` and of `main` are the same bytes in this build, so every `shader_map.tsv` key resolves here too.
+
+## Found on this game
+
+Nothing yet: no host change was needed.
+
+## Open
+
+- Not tested on the Mac or the iPhone; the Android pack is what has been run.
+- The base game alone is packed; this release's update (if one exists) is not known.

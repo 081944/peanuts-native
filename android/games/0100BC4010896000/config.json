@@ -1,0 +1,9 @@
+{
+  "slug": "catherinefullbody",
+  "label": "Catherine: Full Body",
+  "icon": "ic_catherinefullbody",
+  "game": "/sdcard/Games/CatherineFullBody/CatherineFullBody.nup",
+  "pack": "/sdcard/Games/CatherineFullBody/android-pack",
+  "save": "/sdcard/Games/CatherineFullBody/save",
+  "pack_engine": "fake"
+}
