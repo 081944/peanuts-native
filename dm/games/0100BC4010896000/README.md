@@ -20,6 +20,8 @@ Base game 1.0.0 (v0), SDK 8.2.1: the Korean / Traditional Chinese eShop release,
 ## Found on this game
 
 - **Resolved (Android Vulkan): movies looped back and forth across their first 3 frames.** CRI Sofdec2 writes its decoded RGBA8 frames from the CPU into a ring of three 1920x1088 linear textures (`NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_IMAGE`) placed in a `CPU_NO_ACCESS` memory pool (`0xa1`). Metal's `tex_linear` backs all linear textures directly on the pool buffer, but `vka_tex.c` (`storage_mode`) downgraded `ST_TRACK` to `ST_FILL` for `CPU_NO_ACCESS` pools, so those 3 textures uploaded once and never re-uploaded. Keeping linear textures on `ST_TRACK` in `CPU_NO_ACCESS` pools fixes video playback (verified on Turnip at 30.0 fps).
+- **Resolved (Android Vulkan): cutscene character face showed the wrong streamed texture.** The game's resource thread reuses a staging buffer for `nvnCommandBufferCopyBufferToTexture` (`OP_COPY_B2T`) about a frame after recording; with the asynchronous replay worker and direct `vkCmdCopyBufferToImage` from guest pool memory, the next streamed texture overwrote the staging block before the GPU copied it. `vka_exec.c` (`copy_bt`) now snapshots CPU-written `CopyBufferToTexture` sources into `vka_scratch`, and `vka_worker.c` drains `OP_COPY_B2T` submissions before `mtl_sub_commit` returns.
+- **Frame rate:** Cutscenes and movies step by real delta time (`g_dt`), but menus, logos and gameplay logic count native 30 fps frames (`present_interval 2`), so forcing 60 fps presentation runs menus and gameplay at 2x speed. The profile keeps native 30 fps for 1x speed and `android/games/0100BC4010896000/assets/peanuts-auto.json` seeds LSFG 2x (`lsfg: true`, `lsfg_mult: 2`) for 60 fps display.
 
 ## Open
 

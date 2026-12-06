@@ -5,6 +5,8 @@
   "pack": "/sdcard/Games/CatherineFullBody/android-pack",
   "save": "/sdcard/Games/CatherineFullBody/save",
   "run": true,
+  "lsfg": true,
+  "lsfg_mult": 2,
   "skip_driver_prompt": true,
   "companion": ""
 }

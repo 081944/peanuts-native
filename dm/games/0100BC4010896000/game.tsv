@@ -42,3 +42,8 @@ mem_used	0x6000000
 # ---- Shader split (shader_split.py; GLSLC outputs in loose RomFS files, main and the run-time capture) ----
 shader_groups	/data/=data
 shader_note	Catherine: Full Body (Asia) shaders
+
+# ---- Frame rate ----
+# Cutscenes and movies use delta time, but menus, logos and gameplay logic count 30 fps frames
+# (present_interval 2); forcing 60 fps presentation runs menus and gameplay at 2x speed, so keep
+# native 30 fps for 1x speed and seed LSFG 2x in peanuts-auto.json for 60 fps display.
