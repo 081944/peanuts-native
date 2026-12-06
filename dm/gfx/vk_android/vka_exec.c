@@ -1201,8 +1201,19 @@ static void copy_bt(const p_copy_b2t *c, int to_tex) {
     VkBuffer b; VkDeviceSize o;
     if (!vka_gpu_addr(c->src, span, &b, &o)) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 8) VRED("%s at %#llx (%llu bytes) is not in placed guest RAM", to_tex ? "buffer → texture copy source" : "texture → buffer copy destination", (unsigned long long)c->src, (unsigned long long)span); return; }   // PEANUTS: resolve virtual pool buffers
     vka_span s = {0}; VkDeviceSize al = asp == VK_IMAGE_ASPECT_COLOR_BIT ? (f->bpb % 4 == 0 ? f->bpb : f->bpb % 2 == 0 ? 2 * f->bpb : 4 * f->bpb) : 4;   // a whole block and a multiple of 4
-    int bounce = o % al != 0 || (img % row) != 0;   // Vulkan wants block-aligned offsets and layers a whole number of rows apart
-    if (bounce) {
+    // PEANUTS: Snapshot CPU-written CopyBufferToTexture staging sources into scratch memory at replay time so the game's resource thread cannot overwrite a reused staging block
+    // before the GPU executes vkCmdCopyBufferToImage (Catherine: Full Body's cutscene character face / subtitle textures read the next streamed texture's blocks at 60 fps).
+    int snap = 0, bounce = o % al != 0 || (img % row) != 0;   // Vulkan wants block-aligned offsets and layers a whole number of rows apart
+    if (to_tex) {
+        size_t wb = (size_t)((c->r.width + f->bw - 1) / f->bw) * f->bpb, packed = wb * rows * (size_t)nz;
+        if (packed && packed <= (16u << 20) && (!vka_tex_gw_has() || !vka_tex_gw_since(c->src, span, 0)) && vka_scratch(packed, al * 16, &s)) {
+            int ok = 1;
+            if (wb == row && img == row * rows) ok = vka_cpu_read_gpu(c->src, packed, s.ptr);
+            else for (int z = 0; z < nz && ok; z++) for (size_t y = 0; y < rows && ok; y++) ok = vka_cpu_read_gpu(c->src + (uint64_t)z * img + (uint64_t)y * row, wb, s.ptr + (z * rows + y) * wb);
+            if (ok) { snap = 1; bounce = 1; row = wb; img = wb * rows; }
+        }
+    }
+    if (bounce && !snap) {
         size_t wb = (size_t)((c->r.width + f->bw - 1) / f->bw) * f->bpb;
         if (!vka_scratch(wb * rows * (size_t)nz, al * 16, &s)) return;
         if (to_tex) for (int z = 0; z < nz; z++) for (size_t y = 0; y < rows; y++) { VkBufferCopy bc = {o + z * img + y * row, s.off + (z * rows + y) * wb, wb}; vk.vkCmdCopyBuffer(g_cb, b, s.buf, 1, &bc); }
