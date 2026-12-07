@@ -39,6 +39,9 @@ final class Native {
     /** The game screen's surface for the host (nxhost_set_window), null when it goes. */
     static native void setSurface(Surface surface);
 
+    /** PEANUTS: secondary display surface for live GPU sub-screen output (nxhost_set_sub_window). */
+    static native void setSubSurface(Surface surface);
+
     /** Whether this host takes input events (nxhost_input_*). */
     static native boolean hasInput();
 
@@ -55,6 +58,9 @@ final class Native {
 
     /** One pointer: MotionEvent.getActionMasked(), the pointer ID, the position divided by the view's width and height. */
     static native void touch(int action, int pointer, float x, float y);
+
+    /** PEANUTS: secondary display touch in normalized 0..1 sub-screen coordinates, bypassing virtual gamepad hit-testing. */
+    static native void subTouch(int action, int pointer, float x, float y);
 
     /** The view's size in pixels and the game picture's rectangle in it, normalized. */
     static native void touchLayout(float viewW, float viewH, float picX, float picY, float picW, float picH);

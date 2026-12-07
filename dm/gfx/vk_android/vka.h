@@ -758,4 +758,10 @@ enum { VKA_FG_MAX = 3 };
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
                  double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period);   // PEANUTS(upstream-candidate): acq_s, game_wait_s
 uint64_t vka_refresh_ns(void);   // vka_present.c: the panel's refresh period in ns from display timing, 0 when not known (present thread)
+// PEANUTS: second-screen (sub-screen) live GPU output (vka_subscreen.inc)
+int vka_sub_match_size(uint32_t w, uint32_t h);
+void vka_sub_note_rt(uint64_t serial);
+int vka_sub_active(void);
+uint64_t vka_sub_serial(void);
+void vka_sub_size(uint32_t *w, uint32_t *h);
 #include "vka_tf.h"   // PEANUTS: NVN transform feedback (vka_tf.c)
