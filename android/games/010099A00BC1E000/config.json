@@ -5,5 +5,6 @@
   "game": "/sdcard/Games/ResidentEvil4",
   "pack": "/sdcard/Games/ResidentEvil4/android-pack",
   "save": "/sdcard/Games/ResidentEvil4/save",
-  "pack_engine": "fake"
+  "pack_engine": "fake",
+  "generic_host": false
 }
