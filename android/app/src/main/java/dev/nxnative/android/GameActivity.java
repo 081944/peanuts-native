@@ -676,6 +676,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         ResScale.env(this, id, env);   // PEANUTS: Resolution scale (DM_RES_SCALE) when it is not 1x
         dev.peanuts.Companion.env(this, id, env);   // PEANUTS: companions off (PN_COMPANION=off) when the title's Second screen is Off
         { String subSpec = AutoLaunch.subscreen(this); if (SubScreenDisplay.parseSize(subSpec) != null) env.add("DM_VK_SUBSCREEN=" + subSpec); }   // PEANUTS: live Vulkan sub-screen output
+        env.addAll(AutoLaunch.extraEnv(this));   // PEANUTS: optional per-game host tuning env from peanuts-auto.json
         dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // PEANUTS: amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
         dev.peanuts.shaders.HostWatch.env(this, id, env);   // PEANUTS: Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process
         if (prof != null) env.addAll(prof.resolutionEnv(Prefs.startWindow(this, id)));   // a Resolution preset's window, else Game resolution's (Prefs.startWindow, ResPresets)
