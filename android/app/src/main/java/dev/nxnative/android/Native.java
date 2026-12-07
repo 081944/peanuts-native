@@ -207,4 +207,10 @@ final class Native {
     static native void prewarmSkip();       // PEANUTS: Play anyway: the preparing step stops where it is
     /** PEANUTS: the "Preparing graphics" notice (vka_exec.c nxhost_warm_status; dev.peanuts.ui.WarmNotice): pipelines still being made while draws are skipped for them, 0 = none, -1 = this host cannot say */
     static native int warmStatus();
+    /** PEANUTS: optional live in-game costume picker hooks (runtime_android.c). costumeCount() == 0 when the game has none. */
+    static native int costumeCount();
+    private static native byte[] costumeNameUtf8(int index);
+    static String costumeName(int index) { byte[] b = costumeNameUtf8(index); return b == null || b.length == 0 ? "" : new String(b, java.nio.charset.StandardCharsets.UTF_8); }
+    static native int costumeCurrent();
+    static native int costumeSelect(int index);
 }

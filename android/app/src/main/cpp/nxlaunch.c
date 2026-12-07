@@ -751,3 +751,19 @@ JNIEXPORT jstring JNICALL Java_dev_nxnative_android_Native_skipStatus(JNIEnv *en
 #pragma weak nxhost_warm_status
 int nxhost_warm_status(void);   // vka_exec.c
 JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_warmStatus(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_warm_status ? nxhost_warm_status() : -1; }
+// PEANUTS: optional live in-game costume picker hooks (implemented by a game's runtime_android.c when it supports live costume switching)
+#pragma weak nxhost_costume_count
+int nxhost_costume_count(void);
+#pragma weak nxhost_costume_name
+const char *nxhost_costume_name(int index);
+#pragma weak nxhost_costume_current
+int nxhost_costume_current(void);
+#pragma weak nxhost_costume_select
+int nxhost_costume_select(int index);
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_costumeCount(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_costume_count ? nxhost_costume_count() : 0; }
+JNIEXPORT jbyteArray JNICALL Java_dev_nxnative_android_Native_costumeNameUtf8(JNIEnv *env, jclass cls, jint index) {
+    (void)cls; const char *s = nxhost_costume_name ? nxhost_costume_name((int)index) : NULL;
+    return jbytes(env, s ? s : "");
+}
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_costumeCurrent(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_costume_current ? nxhost_costume_current() : 0; }
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_costumeSelect(JNIEnv *env, jclass cls, jint index) { (void)env; (void)cls; return nxhost_costume_select ? nxhost_costume_select((int)index) : -1; }
