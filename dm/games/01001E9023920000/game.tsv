@@ -38,3 +38,7 @@ sys_resource	0x1000000
 # ---- Shader split ----
 shader_groups	/asset/=asset /voice/=voice /se/=se /vfx/=vfx /scene/=scene /script_kr/=scriptkr /script_sc/=scriptsc /script_tc/=scripttc /table_kr/=tablekr /table_sc/=tablesc /table_tc/=tabletc /layout/=layout /asset_kr/=assetkr /asset_sc/=assetsc /asset_tc/=assettc /bgm1/=bgm1 /bgm2/=bgm2 /bgm3/=bgm3 /system/=system /movie_kr/=moviekr /movie_sc/=moviesc /movie_tc/=movietc /system_nx/=systemnx
 shader_note	01001E9023920000 shaders (provisional profile)
+
+# ---- Android ----
+# PEANUTS: prefer Turnip on Qualcomm Adreno (the system driver flickers and stalls vkQueuePresentKHR on Thor)
+recommend	driver.id=8	driver=18
