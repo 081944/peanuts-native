@@ -40,5 +40,8 @@ shader_groups	/asset/=asset /voice/=voice /se/=se /vfx/=vfx /scene/=scene /scrip
 shader_note	01001E9023920000 shaders (provisional profile)
 
 # ---- Android ----
+# PEANUTS: match sibling 01002C9022770000: segment GPU timestamps so dynamic resolution does not clamp to 800x450, and display pacing caps up to 60 fps
+fps_limit_present	1
+gpu_timestamps	segment
 # PEANUTS: prefer Turnip on Qualcomm Adreno (the system driver flickers and stalls vkQueuePresentKHR on Thor)
 recommend	driver.id=8	driver=18
