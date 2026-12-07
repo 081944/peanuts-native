@@ -419,6 +419,7 @@ static int g_zdir, g_zlog_pass; static uint32_t g_zlog_n, g_zpart_d;
 // condition skips into targets of that size (`rt log draw … skipped by a render condition`, vka_exec.c) and draws that end early (empty scissor, both faces culled). To
 // see why a small pass (Ocarina of Time's 213x120 light-volume tiles) leaves its target as cleared. DM_VK_RT_LOG_LINES (live, default 400): lines in a run, only logged ones count
 static uint32_t g_rtl_gen = UINT32_MAX, g_rtl_w, g_rtl_h, g_rtl_d; static int g_rtl_pass; static _Atomic int g_rtl_lines;
+static int g_sub_skip_draw;   // PEANUTS: DM_VK_SUBSCREEN: suppress PiP draw on Screen-1
 static int rtl_size(uint32_t w, uint32_t h) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != g_rtl_gen) { g_rtl_gen = g; g_rtl_w = g_rtl_h = 0; char b[64]; unsigned a, c; if (vka_env_str("DM_VK_RT_LOG", b, sizeof b) && sscanf(b, "%ux%u", &a, &c) == 2) { g_rtl_w = a; g_rtl_h = c; } }
@@ -807,6 +808,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
     g_rtl_pass = rtl_size(w, h); g_rtl_d = 0;
+    if (has_rt && rt->n > 0 && rt->color[0] && vka_sub_match_size(w, h)) vka_sub_note_rt(rt->color[0]->serial);   // PEANUTS: DM_VK_SUBSCREEN
     if (g_rtl_pass && rtl_room()) {   // DM_VK_RT_LOG: the pass's targets
         char b[600]; size_t bn = 0;
         for (int i = 0; i < n && bn < sizeof b; i++) if (ca[i].imageView) {
@@ -1812,6 +1814,14 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; uint64_t ti_ = g_prof ? cntvct() : 0;
             VkImageView v = VK_NULL_HANDLE; VkSampler s = VK_NULL_HANDLE; VkImageLayout lay = VK_IMAGE_LAYOUT_GENERAL;
             // PEANUTS begin: combined image+sampler descriptor memo fast path
+            // PEANUTS: DM_VK_SUBSCREEN: suppress redundant PiP draw on Screen-1 when Screen-2 is actively displaying this sub-screen RT
+            if (st == 1 && vka_sub_active() && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0) {
+                uint32_t sw = 0, sh_ = 0; vka_sub_size(&sw, &sh_); uint64_t sser = vka_sub_serial();
+                if (sser && R.full_w > sw && R.full_h > sh_) {
+                    vka_img *sim = vka_tex_id_img(r[i].tid, VK_NULL_HANDLE);
+                    if (sim && sim->serial == sser) g_sub_skip_draw = 1;
+                }
+            }
             if (r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0 && !g_rtl_pass && !tex_peek_any()
                 && vka_tex_img_samp_rec(r[i].tid, r[i].sid, g_cb, r[i].dim, g_bs_frame, g_bs_fence, &v, &s)) {
                 if (g_class_nlog < 64) class_note(sh, st, &r[i], r[i].tid, 0);
@@ -2702,6 +2712,7 @@ static int bisect_drop(vka_shader *const *sh) {
 }
 
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
+    g_sub_skip_draw = 0;
     static int tick;
     if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
     tick = 0; g_prof = 1; g_pt_ph = -1;
@@ -3502,6 +3513,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     vka_oq_draw();   // counting samples passed: the pass's first draw (or the first after a report, a reset or a clear) begins an occlusion query
 
     PT(7);
+    if (g_sub_skip_draw) { g_sub_skip_draw = 0; return; }   // PEANUTS: DM_VK_SUBSCREEN: PiP suppressed on Screen-1
     if (g_fs_sub) g_sub_drawn = 1;   // (prepass_draw: its depth reached the draw)
     // The draw
     uint32_t binst = d->b.base_instance;   // PEANUTS: bounded draw ranges

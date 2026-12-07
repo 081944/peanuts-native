@@ -26,6 +26,15 @@ final class AutoLaunch {
     /** A per-game APK: the system driver's Turnip recommendation is skipped (the setting stays in Game settings). */
     static boolean skipDriverPrompt() { return skipDriverPrompt; }
 
+    /** PEANUTS: optional DM_VK_SUBSCREEN spec (e.g. "854x480") from assets/peanuts-auto.json. */
+    static String subscreen(Context c) {
+        try {
+            return read(c).optString("subscreen", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /** @return true when this launch was filled from the per-game config */
     static boolean fill(Context c, Intent i) {
         if (i.hasExtra("game")) return false;
