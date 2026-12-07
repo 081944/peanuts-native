@@ -9,19 +9,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { VKRS_ONE = 4 };   // the factor's unit: quarters
-// DM_RES_SCALE's value as quarters: one of the factors offered, else 1x (an unknown value changes nothing rather than guessing)
+enum { VKRS_ONE = 12 };   // the factor's unit: twelfths (supports quarters 0.5..2 and 2/3 = 0.67 for exact 1080p -> 720p)
+// DM_RES_SCALE's value in twelfths: one of the factors offered, else 1x (an unknown value changes nothing rather than guessing)
 static inline uint32_t vkrs_parse(const char *s) {
     if (!s || !*s) return VKRS_ONE;
     char *e = NULL; double v = strtod(s, &e);
     if (e == s || !(v > 0.0 && v < 16.0)) return VKRS_ONE;
-    uint32_t q = (uint32_t)(v * 4.0 + 0.5); double d = v * 4.0 - q;
-    return d > -0.01 && d < 0.01 && (q == 2 || q == 3 || q == 5 || q == 6 || q == 8) ? q : VKRS_ONE;   // (1.4 is not 1.5)
+    uint32_t t = (uint32_t)(v * 12.0 + 0.5); double d = v * 12.0 - t;
+    if (t == 8 && d > -0.1 && d < 0.1) return 8;   // 0.66 / 0.667 / 0.67 -> exact 2/3 (1920x1080 -> 1280x720)
+    return d > -0.03 && d < 0.03 && (t == 6 || t == 9 || t == 15 || t == 18 || t == 24) ? t : VKRS_ONE;   // (1.4 is not 1.5)
 }
+static inline float vkrs_float(uint32_t q) { return (float)q / (float)VKRS_ONE; }
 // An image side of a texture side v: rounded down, at least 1
-static inline uint32_t vkrs_dim(uint32_t v, uint32_t q) { uint64_t r = (uint64_t)v * q >> 2; return r ? (uint32_t)r : 1; }
+static inline uint32_t vkrs_dim(uint32_t v, uint32_t q) { uint64_t r = (uint64_t)v * q / VKRS_ONE; return r ? (uint32_t)r : 1; }
 // An edge at texture pixel v as the image's pixel: rounded down (toward minus infinity, for the negative origins a scissor may have)
-static inline int64_t vkrs_px(int64_t v, uint32_t q) { int64_t p = v * (int64_t)q; return p >= 0 ? p >> 2 : -((-p + 3) >> 2); }
+static inline int64_t vkrs_px(int64_t v, uint32_t q) { int64_t p = v * (int64_t)q; return p >= 0 ? p / VKRS_ONE : -((-p + VKRS_ONE - 1) / VKRS_ONE); }
 // The span [*x0, *x1) of texture pixels as image pixels: both edges rounded down; a span that was not empty keeps at least one pixel (0.5x of a 1-pixel scissor)
 static inline void vkrs_span(int64_t *x0, int64_t *x1, uint32_t q) {
     int64_t a = vkrs_px(*x0, q), b = vkrs_px(*x1, q);
@@ -44,7 +46,7 @@ static inline int vkrs_region(int32_t *off, int32_t *len, uint32_t side, uint32_
     return 1;
 }
 // The bytes a scaled image takes for one that takes `bytes` at 1x (an estimate before it is made: the memory limit's question)
-static inline uint64_t vkrs_bytes(uint64_t bytes, uint32_t q) { return bytes * q * q / 16; }
+static inline uint64_t vkrs_bytes(uint64_t bytes, uint32_t q) { return bytes * q * q / ((uint64_t)VKRS_ONE * VKRS_ONE); }
 
 // Shapes that are not scaled again: a texture of this size, format and flags was scaled and then used in a way a scaled image does not take (vka_resscale.inc
 // rs_set_locked's reasons), so the next image of that shape is made at 1x and nothing changes scale back and forth. For the run; a full table denies nothing new

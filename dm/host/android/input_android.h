@@ -31,6 +31,8 @@ NXHOST_API bool nxhost_input_motion(int device, const float acc_ms2[3], const fl
 // One pointer of a MotionEvent from the SurfaceView's onTouchEvent: action = getActionMasked(), id = getPointerId(i), x / y = the pointer's position divided by the view's width
 // and height. ACTION_MOVE carries every pointer: call once per pointer. Touches on an on-screen control drive it; the rest inside the game's picture are touchscreen fingers
 NXHOST_API void nxhost_input_touch(int action, int id, float x, float y);
+// PEANUTS: secondary display touch in normalized 0..1 sub-screen coordinates (bypasses virtual gamepad hit-testing)
+NXHOST_API void nxhost_input_sub_touch(int action, int id, float x, float y);
 // The view's size in pixels and where the game's picture lies in it (normalized; 0, 0, 1, 1 when the picture fills the view)
 NXHOST_API void nxhost_touch_layout(float view_w, float view_h, float pic_x, float pic_y, float pic_w, float pic_h);
 NXHOST_API void nxhost_touch_controls_enable(bool on);   // on by default; off sends every touch to the game (a gamepad is in use, say)

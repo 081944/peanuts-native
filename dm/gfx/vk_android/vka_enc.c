@@ -12,6 +12,7 @@
 // Single producer (the replay thread), single consumer (the encoder thread); the consumer spins for a short while when the ring runs empty and then sleeps on a futex.
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_enc_auto.h"   // PEANUTS: adaptive command encoder gate
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -450,11 +451,14 @@ static void *enc_main(void *arg) {
     for (;;) {
         uint64_t h = atomic_load_explicit(&g_head, memory_order_acquire);
         if (t == h) {
-            // Empty: spin while the replay thread is recording (its next call comes within microseconds), then sleep until a call comes
-            for (uint64_t t0 = mono_ns();;) {
-                h = atomic_load_explicit(&g_head, memory_order_acquire); if (h != t) break;
-                if (spin_over(t0)) break;
-                wait_change(&g_head, t);
+            // Empty: spin while the replay thread is actively recording (its next call comes within microseconds), then sleep until a call comes.
+            // PEANUTS: skip WFE spinning when g_ecb is NULL (between submissions / after vka_enc_stop) so vk-enc does not burn a full DM_VK_ENC_SPIN or 100 us evtstrm tick per submit.
+            if (atomic_load_explicit(&g_ecb, memory_order_acquire) != VK_NULL_HANDLE) {
+                for (uint64_t t0 = mono_ns();;) {
+                    h = atomic_load_explicit(&g_head, memory_order_acquire); if (h != t) break;
+                    if (atomic_load_explicit(&g_ecb, memory_order_acquire) == VK_NULL_HANDLE || spin_over(t0)) break;
+                    wait_change(&g_head, t);
+                }
             }
             if (h == t) {
                 uint32_t s = atomic_load(&g_cseq);   // (an event count, as wait_tail's)
@@ -508,21 +512,34 @@ void vka_enc_sync(void) {
     flush_pub();
     if (g_ph != atomic_load_explicit(&g_tail, memory_order_acquire)) wait_tail(g_ph);
 }
+// PEANUTS: adaptive command encoder (DM_VK_ENC_AUTO, live, default 1 when DM_VK_ENC is unset)
+static _Atomic int g_auto_on;
+void vka_enc_frame(uint64_t draws, uint64_t rec_ns) {
+    static vka_enc_auto st;
+    if (vka_enc_auto_step(&st, draws, rec_ns)) {
+        atomic_store_explicit(&g_auto_on, st.on, memory_order_relaxed);
+        static int nlog;
+        if (nlog++ < 16 || VKA_ENV("DM_VK_ENC_AUTO_LOG", 0))
+            VLOG("command encoder (auto): %s (%llu draws, %.2f ms recording)", st.on ? "on" : "off (recording directly on replay thread)", (unsigned long long)draws, rec_ns / 1e6);
+    }
+}
 // The replay thread starts recording cb (after vkBeginCommandBuffer): its calls go through the ring when DM_VK_ENC is on
 void vka_enc_start(VkCommandBuffer cb) {
     vka_enc_sync();
     extern int vka_gp_active;
-    if (!VKA_ENV("DM_VK_ENC", 1) || vka_gp_active || vka_nan_on() || vka_texstats_on() || !up()) { atomic_store(&g_ecb, VK_NULL_HANDLE); return; }
+    int enc = VKA_ENV("DM_VK_ENC", -1);
+    int want = enc >= 0 ? enc != 0 : (VKA_ENV("DM_VK_ENC_AUTO", 1) ? atomic_load_explicit(&g_auto_on, memory_order_relaxed) : 1);   // PEANUTS: adaptive encoder
+    if (!want || vka_gp_active || vka_nan_on() || vka_texstats_on() || !up()) { atomic_store(&g_ecb, VK_NULL_HANDLE); return; }
     { int bt = VKA_ENV("DM_VK_ENC_BATCH", 4096); g_batch = bt < 0 ? 0 : bt > (1 << 20) ? (1 << 20) : (uint32_t)bt; }   // live: from this submission
     { int us = VKA_ENV("DM_VK_ENC_SPIN", 200); atomic_store_explicit(&g_spin_ns, (uint64_t)(us < 0 ? 0 : us > 100000 ? 100000 : us) * 1000, memory_order_relaxed); }   // live: from this submission
     { int tb = VKA_ENV("DM_VK_ENC_TAIL", 16384); atomic_store_explicit(&g_tail_every, tb <= 0 ? 0 : tb > (1 << 20) ? (1u << 20) : (uint32_t)tb, memory_order_relaxed); }   // live: from this submission
-    atomic_store(&g_ecb, cb);
+    atomic_store_explicit(&g_ecb, cb, memory_order_release);
 }
 // Before vkEndCommandBuffer, a submit, or any other use of the command buffer or its pool: every call made
 void vka_enc_stop(void) {
     if (!atomic_load_explicit(&g_ecb, memory_order_relaxed)) return;
+    atomic_store_explicit(&g_ecb, VK_NULL_HANDLE, memory_order_release);   // PEANUTS: clear before sync so enc_main sleeps immediately once drained instead of WFE-spinning
     vka_enc_sync();
-    atomic_store(&g_ecb, VK_NULL_HANDLE);
 }
 uint64_t vka_enc_total(void) { return g_n_total; }
 int vka_enc_on(void) { return atomic_load_explicit(&g_ecb, memory_order_relaxed) != VK_NULL_HANDLE; }

@@ -316,6 +316,7 @@ static const char *fwd_slashes(const char *p, char *buf, size_t n) {
 }
 static int norm_rest(const char *rest, char *out, size_t n);
 static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_t n);
+__attribute__((weak)) int dm_game_fs_redirect(const char *rest, char *out, size_t n);
 // A path on an image mount: returns 1 with the mount in *mi and the entry in *k (-1 with errno set when there is none); 0 for a path on any other mount, or one an overlay folder (DM_ROMFS_OVERLAY) has, which then opens as a host file
 // PEANUTS begin: img_path_ref acquires an image slot reference and returns (si, gen) so callers can use g_imgs[si].img safely after releasing PATH_LOCK()
 static int img_path_ex(const char *p, int *mi, int64_t *k, int hold_ref, int *si_out, uint16_t *gen_out) {
@@ -326,7 +327,9 @@ static int img_path_ex(const char *p, int *mi, int64_t *k, int hold_ref, int *si
         if (!g_mnt[i].img) return 0;
         char normed[1024]; const char *rest = c + 1; *mi = i;
         if (strstr(rest, "/.")) { if (!norm_rest(rest, normed, sizeof normed)) { *k = -1; return 1; } rest = normed; }
-        char ov[1024]; if (g_mnt[i].overlay[0] && rom_overlay_path(&g_mnt[i], rest, ov, sizeof ov)) return 0;
+        char ov[1024];
+        if (dm_game_fs_redirect && dm_game_fs_redirect(rest, ov, sizeof ov)) return 0;
+        if (g_mnt[i].overlay[0] && rom_overlay_path(&g_mnt[i], rest, ov, sizeof ov)) return 0;
         *k = img_find(g_mnt[i].img, rest);
         if (hold_ref && *k >= 0) {
             int si = g_mnt[i].img_slot;
@@ -625,6 +628,7 @@ static int host_path_ex(const char *p, char *out, size_t n, int *ro, int create)
         if (ro) *ro = g_mnt[i].ro;
         char normed[1024]; const char *rest = c + 1;
         if (strstr(rest, "/.")) { if (!norm_rest(rest, normed, sizeof normed)) return 0; rest = normed; }   // only paths with "." components are normalized; the rest walk component by component as before
+        if (g_mnt[i].ro && !create && dm_game_fs_redirect && dm_game_fs_redirect(rest, out, n)) return 1;
         if (g_mnt[i].overlay[0] && !create) return rom_overlay_path(&g_mnt[i], rest, out, n);
         strlcpy(out, g_mnt[i].dir, n);
         while (*rest) {
@@ -756,7 +760,22 @@ static int aoc_dir(char *dir, size_t n, int index) {
     // PEANUTS: an <index>.nsp that is the add-on's own dump (encrypted, not upstream's plaintext NSP) is found by the loop above too and read through the dumps'
     // reader where the plaintext reader refuses it (img_open)
     if (base && *base && snprintf(dir, n, "%s/%d.img", base, index) < (int)n && !stat(dir, &st) && S_ISREG(st.st_mode)) return 1;
-    return base && *base && snprintf(dir, n, "%s/%d", base, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode);
+    if (base && *base && snprintf(dir, n, "%s/%d", base, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode)) return 1;
+    // PEANUTS: a RomFS mod overlay (<mod>/romfs in DM_ROMFS_OVERLAY) may ship virtual DLC markers beside it in <mod>/aoc/<index>/
+    const char *ov = getenv("DM_ROMFS_OVERLAY");
+    if (ov && *ov) {
+        const char *p = ov;
+        while (*p) {
+            const char *sep = strchr(p, ':'); size_t len = sep ? (size_t)(sep - p) : strlen(p);
+            while (len > 1 && p[len - 1] == '/') len--;
+            if (len > 6 && !memcmp(p + len - 6, "/romfs", 6)) {
+                if (snprintf(dir, n, "%.*s/aoc/%d", (int)(len - 6), p, index) < (int)n && !stat(dir, &st) && S_ISDIR(st.st_mode)) return 1;
+            }
+            if (!sep) break;
+            p = sep + 1;
+        }
+    }
+    return 0;
 }
 // Whether add-on content <index> can be mounted: its DM_AOC_DIR entry is there and, for a .nup or a RomFS image, opens as an image (a .nup: an addon package of that
 // index with a RomFS, nup_image.h "aoc/<index>"; an image: complete). hle_misc.c aoc_load reports only these as owned, so a DLC that cannot be read is one [RED] line and
