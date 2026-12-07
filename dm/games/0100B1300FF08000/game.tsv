@@ -1,0 +1,38 @@
+# Game profile of The Wonderful 101: Remastered (Switch, update 1.1.0 = v655360)
+# Format: see dm/games/README.md
+# PlatinumGames' own engine (Wii U remaster) on NVN, SDK 9.3.1, CRI CPK archives (data000.cpk, data001.cpk), Wwise audio, Sofdec USM movies.
+
+# ---- Identity ----
+title_id	0100B1300FF08000
+program_id	0100B1300FF08000
+
+# ---- App ----
+name	The Wonderful 101: Remastered
+ipa	TheWonderful101Remastered.ipa
+app_category	public.app-category.action-games
+pad_layout	full
+
+# ---- Versions ----
+build	v655360	1.1.0	main=37d0b748ee7db805365e05c42d252bb6	sdk=ad3fdfbd62a5f4b082d385ffe420d440
+package	v655360
+shader_versions	v655360
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	data000.cpk
+zip_store	.cpk:.usm:.wem:.metallib
+
+# ---- Memory ----
+# The NPDM declares no system resource (META +0x14 = 0): nninitStartup sets a heap via SetMemoryHeapSize.
+# Standard 4 GB block (256 MB in front + 256 MB alias + 256 MB stack + 3.25 GB heap).
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+# the rewritten modules (0x5400000) are larger than the default 64 MB of used memory (nninitStartup calls SetHeapSize(pool - used))
+mem_used	0x5600000
+
+# ---- Shader split ----
+shader_groups	/shader=shader /core=core
+shader_note	The Wonderful 101: Remastered shaders

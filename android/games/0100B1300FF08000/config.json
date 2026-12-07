@@ -1,0 +1,9 @@
+{
+  "titleId": "0100B1300FF08000",
+  "slug": "tw101",
+  "name": "The Wonderful 101: Remastered",
+  "icon": "ic_tw101",
+  "game": "/sdcard/Games/TheWonderful101/TheWonderful101.nup",
+  "pack": "/sdcard/Games/TheWonderful101/android-pack",
+  "save": "/sdcard/Games/TheWonderful101/save"
+}
