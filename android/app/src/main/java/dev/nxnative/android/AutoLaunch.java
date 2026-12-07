@@ -63,7 +63,9 @@ final class AutoLaunch {
             JSONObject o = read(c);
             String game = o.optString("game", "");
             if (!game.isEmpty()) dev.peanuts.build.GameEnv.ensureBuildId(c, titleId, new File(game));
-            if (!titleId.equals(o.optString("title_id", ""))) return;
+            String cfgId = o.optString("title_id", "");
+            if (cfgId.isEmpty()) cfgId = o.optString("titleId", "");
+            if (!titleId.equals(cfgId)) return;
             String code = o.optString("language", "");
             android.content.SharedPreferences prefs = Prefs.of(c);
             if (java.util.Arrays.asList(GameLanguage.CODES).contains(code)) {
