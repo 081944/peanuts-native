@@ -94,6 +94,14 @@ final class AutoLaunch {
                     ed.commit();
                 }
             }
+            int upMode = Recommend.index(Recommend.UPSCALERS, o.optString("upscaler", ""));
+            if (upMode >= 0) {
+                String upMarker = "auto_upscaler_seeded@" + titleId;
+                if (!prefs.getBoolean(upMarker, false)) {
+                    if (!GameUpscaler.ownMode(c, titleId)) GameUpscaler.mode(c, titleId, upMode);
+                    prefs.edit().putBoolean(upMarker, true).commit();
+                }
+            }
         } catch (Exception e) {
             // Generic APKs have no per-game config. An unavailable settings folder is checked at launch.
         }
