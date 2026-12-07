@@ -691,6 +691,7 @@ void vka_gbar_stats(char *b, size_t n, double frames);
 void vka_enc_start(VkCommandBuffer cb);     // after vkBeginCommandBuffer on the replay thread: its calls into cb are deferred (when DM_VK_ENC is on)
 void vka_enc_stop(void);                    // before vkEndCommandBuffer / a submit / a pool use: every deferred call made, none deferred from now on
 void vka_enc_sync(void);                    // every deferred call made (a direct call that must land in order follows)
+void vka_enc_frame(uint64_t draws, uint64_t rec_ns);   // PEANUTS: per-frame recording load for DM_VK_ENC_AUTO
 int vka_enc_on(void);
 int vka_enc_call(void (*fn)(const void *), const void *arg, size_t n);   // fn on the encoder thread in order (1), or 0: encoder off
 void vka_enc_switch(VkCommandBuffer cb);    // recording goes on in cb (queued reset / begin)
@@ -757,4 +758,10 @@ enum { VKA_FG_MAX = 3 };
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
                  double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period);   // PEANUTS(upstream-candidate): acq_s, game_wait_s
 uint64_t vka_refresh_ns(void);   // vka_present.c: the panel's refresh period in ns from display timing, 0 when not known (present thread)
+// PEANUTS: second-screen (sub-screen) live GPU output (vka_subscreen.inc)
+int vka_sub_match_size(uint32_t w, uint32_t h);
+void vka_sub_note_rt(uint64_t serial);
+int vka_sub_active(void);
+uint64_t vka_sub_serial(void);
+void vka_sub_size(uint32_t *w, uint32_t *h);
 #include "vka_tf.h"   // PEANUTS: NVN transform feedback (vka_tf.c)

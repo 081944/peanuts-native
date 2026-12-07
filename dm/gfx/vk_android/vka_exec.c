@@ -136,6 +136,7 @@ void mtl_set_frame(uint64_t f) {
     { if (atomic_load_explicit(&vka_synclog_n, memory_order_relaxed) > 0) VLOG("sync frame %llu begins at %.2f ms", (unsigned long long)f, (now_ns() % 1000000000000ull) / 1e6); }
     skipwarn_frame(f);
     warm_frame(f);   // PEANUTS
+    { static uint64_t ef, ed, er; if (ef && f > ef) vka_enc_frame(g_stat_draws - ed, g_rec_ns - er); ef = f; ed = g_stat_draws; er = g_rec_ns; }   // PEANUTS: DM_VK_ENC_AUTO
     static uint64_t f0, d0, rp0, b0, sb0, ub0, s0, r0, o0, pc0, ch0;   // PEANUTS: sb0
     int on = VKA_ENV("DM_VK_STATS", 1) != 0;
     if (on && f - f0 >= 300) {

@@ -26,6 +26,33 @@ final class AutoLaunch {
     /** A per-game APK: the system driver's Turnip recommendation is skipped (the setting stays in Game settings). */
     static boolean skipDriverPrompt() { return skipDriverPrompt; }
 
+    /** PEANUTS: optional DM_VK_SUBSCREEN spec (e.g. "854x480") from assets/peanuts-auto.json. */
+    static String subscreen(Context c) {
+        try {
+            return read(c).optString("subscreen", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** PEANUTS: optional extra host env entries ("env": { "KEY": "VALUE" }) from assets/peanuts-auto.json. */
+    static java.util.List<String> extraEnv(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            JSONObject env = read(c).optJSONObject("env");
+            if (env == null) return out;
+            java.util.Iterator<String> it = env.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (k == null || k.isEmpty()) continue;
+                String v = env.optString(k, "");
+                if (!v.isEmpty()) out.add(k + "=" + v);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     /** @return true when this launch was filled from the per-game config */
     static boolean fill(Context c, Intent i) {
         if (i.hasExtra("game")) return false;
@@ -54,7 +81,9 @@ final class AutoLaunch {
             JSONObject o = read(c);
             String game = o.optString("game", "");
             if (!game.isEmpty()) dev.peanuts.build.GameEnv.ensureBuildId(c, titleId, new File(game));
-            if (!titleId.equals(o.optString("title_id", ""))) return;
+            String cfgId = o.optString("title_id", "");
+            if (cfgId.isEmpty()) cfgId = o.optString("titleId", "");
+            if (!titleId.equals(cfgId)) return;
             String code = o.optString("language", "");
             android.content.SharedPreferences prefs = Prefs.of(c);
             if (java.util.Arrays.asList(GameLanguage.CODES).contains(code)) {
@@ -81,6 +110,14 @@ final class AutoLaunch {
                     int mult = o.optInt("lsfg_mult", 0);
                     if ((mult == 2 || mult == 3 || mult == 4) && !prefs.contains("lsfg_mult")) ed.putInt("lsfg_mult", mult);
                     ed.commit();
+                }
+            }
+            int upMode = Recommend.index(Recommend.UPSCALERS, o.optString("upscaler", ""));
+            if (upMode >= 0) {
+                String upMarker = "auto_upscaler_seeded@" + titleId;
+                if (!prefs.getBoolean(upMarker, false)) {
+                    if (!GameUpscaler.ownMode(c, titleId)) GameUpscaler.mode(c, titleId, upMode);
+                    prefs.edit().putBoolean(upMarker, true).commit();
                 }
             }
         } catch (Exception e) {
