@@ -11,6 +11,8 @@ name	The Wonderful 101: Remastered
 ipa	TheWonderful101Remastered.ipa
 app_category	public.app-category.action-games
 pad_layout	full
+# Handheld mode (720p): cuts GPU cost ~2.25x vs 1080p docked (21-27 ms -> <12 ms on Adreno 740 @ 401 MHz) and enables native Switch touchscreen input for Unite Morph drawing
+op_mode	handheld
 
 # ---- Versions ----
 build	v655360	1.1.0	main=37d0b748ee7db805365e05c42d252bb6	sdk=ad3fdfbd62a5f4b082d385ffe420d440
