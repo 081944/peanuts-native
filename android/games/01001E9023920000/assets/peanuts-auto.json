@@ -6,5 +6,7 @@
   "save": "/sdcard/Games/Trails1stChapter/save",
   "run": true,
   "skip_driver_prompt": true,
+  "res_scale": "0.67",
+  "upscaler": "bilinear",
   "companion": ""
 }

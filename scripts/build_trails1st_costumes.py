@@ -221,6 +221,7 @@ def main():
     ap.add_argument('--out', required=True, help='Output mod folder (writes mod.json, romfs/, aoc/)')
     ap.add_argument('--pack', action='append', help='Additive costume pack as "DisplayName=path/to/romfs_or_zip" (repeatable)')
     ap.add_argument('--extra', action='append', help='Direct replacement pack (NPC / UI / prop) as "Name=path" (repeatable)')
+    ap.add_argument('--vanilla-dlc-dir', help='Optional folder of user-dumped retail DLC .nsp/.nsz files (e.g. [01001E9023921XXX]) to expose alongside additive mod AOCs')
     ap.add_argument('--group-dlc', choices=('per-pack', 'per-char', 'single'), default='per-char',
                     help='How to group additive costumes into DLCTableData entries (default: per-char)')
     args = ap.parse_args()
@@ -397,6 +398,25 @@ def main():
         aoc_dir = os.path.join(out_aoc, str(dlc_id))
         os.makedirs(aoc_dir, exist_ok=True)
         open(os.path.join(aoc_dir, '.keep'), 'wb').write(b'')
+
+    # Expose user-dumped retail DLC entitlement indices (e.g. 01001E9023921001 -> AOC 1) alongside mod AOCs
+    vanilla_dlc_count = 0
+    if args.vanilla_dlc_dir and os.path.isdir(args.vanilla_dlc_dir):
+        dlc_re = re.compile(r'01001E9023921([0-9A-Fa-f]{3})', re.IGNORECASE)
+        seen_aoc = set()
+        for fn in sorted(os.listdir(args.vanilla_dlc_dir)):
+            m = dlc_re.search(fn)
+            if not m:
+                continue
+            aoc_num = int(m.group(1), 16)
+            if aoc_num <= 0 or aoc_num >= BASE_DLC_ID or aoc_num in seen_aoc:
+                continue
+            seen_aoc.add(aoc_num)
+            aoc_dir = os.path.join(out_aoc, str(aoc_num))
+            os.makedirs(aoc_dir, exist_ok=True)
+            open(os.path.join(aoc_dir, '.keep'), 'wb').write(b'')
+            vanilla_dlc_count += 1
+        print(f'  [vanilla-dlc] exposed {vanilla_dlc_count} retail AOC entitlements from {args.vanilla_dlc_dir}')
 
     if added_costumes:
         # 1. Patch t_costume.tbl
