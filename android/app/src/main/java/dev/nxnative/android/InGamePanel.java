@@ -114,11 +114,11 @@ public final class InGamePanel {
                 String[] labels = new String[n];
                 for (int i = 0; i < n; i++) labels[i] = Native.costumeName(i);
                 int cur = Native.costumeCurrent();
-                new PadFocus.Builder(a).setTitle("Costumes").setSingleChoiceItems(labels, cur >= 0 && cur < n ? cur : 0, (d, w) -> {
-                    int r = Native.costumeSelect(w);
+                new PadFocus.Builder(a).setTitle("Costumes").setSingleChoiceItems(labels, cur >= 0 && cur < n ? cur : 0, (d, which) -> {
+                    int r = Native.costumeSelect(which);
                     d.dismiss();
                     if (r >= 0) {
-                        cRow[0].value(labels[w], false);
+                        cRow[0].value(labels[which], false);
                         menu.close(null);
                     } else {
                         android.widget.Toast.makeText(a, "Switch queued or unavailable here", android.widget.Toast.LENGTH_SHORT).show();
