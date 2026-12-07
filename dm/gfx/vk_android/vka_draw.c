@@ -164,7 +164,7 @@ static int statics(void) {
 }
 
 // ---------- Descriptor sets that do not fit a push (per submission slot) ----------
-enum { NSLOT = 8, MAXPOOLS = 64 };
+enum { NSLOT = VKA_NSLOT, MAXPOOLS = 64 };
 static VkDescriptorPool g_dp[NSLOT][MAXPOOLS]; static int g_ndp[NSLOT], g_cur_dp[NSLOT];
 void vka_dyn_invalidate(void);
 static void ds_forget(void);   // PEANUTS(upstream-candidate) (below)
@@ -419,6 +419,7 @@ static int g_zdir, g_zlog_pass; static uint32_t g_zlog_n, g_zpart_d;
 // condition skips into targets of that size (`rt log draw … skipped by a render condition`, vka_exec.c) and draws that end early (empty scissor, both faces culled). To
 // see why a small pass (Ocarina of Time's 213x120 light-volume tiles) leaves its target as cleared. DM_VK_RT_LOG_LINES (live, default 400): lines in a run, only logged ones count
 static uint32_t g_rtl_gen = UINT32_MAX, g_rtl_w, g_rtl_h, g_rtl_d; static int g_rtl_pass; static _Atomic int g_rtl_lines;
+static int g_sub_skip_draw;   // PEANUTS: DM_VK_SUBSCREEN: suppress PiP draw on Screen-1
 static int rtl_size(uint32_t w, uint32_t h) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != g_rtl_gen) { g_rtl_gen = g; g_rtl_w = g_rtl_h = 0; char b[64]; unsigned a, c; if (vka_env_str("DM_VK_RT_LOG", b, sizeof b) && sscanf(b, "%ux%u", &a, &c) == 2) { g_rtl_w = a; g_rtl_h = c; } }
@@ -656,7 +657,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
     memset(&R, 0, sizeof R);
     if (has_rt) rt_copy(&R.rt, R.rt_color, &R.rt_depth, rt); R.has_rt = has_rt;
-    R.rsc = rs; R.rsf = rs ? vka_rs_q / 4.0f : 1.0f;   // PEANUTS: (DM_RES_SCALE)
+    R.rsc = rs; R.rsf = rs ? vkrs_float(vka_rs_q) : 1.0f;   // PEANUTS: (DM_RES_SCALE)
     int n = has_rt ? (rt->n < 8 ? rt->n : 8) : 0;
     for (int i = 0; i < n; i++) {
         ca[i] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
@@ -807,6 +808,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
     g_rtl_pass = rtl_size(w, h); g_rtl_d = 0;
+    if (has_rt && rt->n > 0 && rt->color[0] && vka_sub_match_size(w, h)) vka_sub_note_rt(rt->color[0]->serial);   // PEANUTS: DM_VK_SUBSCREEN
     if (g_rtl_pass && rtl_room()) {   // DM_VK_RT_LOG: the pass's targets
         char b[600]; size_t bn = 0;
         for (int i = 0; i < n && bn < sizeof b; i++) if (ca[i].imageView) {
@@ -882,6 +884,9 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
         return 1;
     }
     int ci = c->ci; uint32_t nl = c->nl; VkRect2D rc = c->rc;
+    // PEANUTS: mid-pass vkCmdClearAttachments on depth/stencil in dynamic rendering leaves stale LRZ/depth on Turnip
+    // (Disco Elysium UI quads at z=0 with GREATER_OR_EQUAL are rejected over 3D geometry); end the pass and clear outside.
+    if (ci < 0 && V.driver_id == VK_DRIVER_ID_MESA_TURNIP) return 0;
     if (ci >= 0 ? ci >= 8 || !R.cf[ci] || R.cnl[ci] != nl || nl != R.layers : ((c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) && !R.df) || ((c->asp & VK_IMAGE_ASPECT_STENCIL_BIT) && !R.sf) || R.dnl != nl || nl != R.layers) return 0;
     if ((uint32_t)rc.offset.x + rc.extent.width > R.area.extent.width || (uint32_t)rc.offset.y + rc.extent.height > R.area.extent.height) return 0;
     VkClearAttachment ca = {c->asp, ci >= 0 ? (uint32_t)ci : 0, c->in}; VkClearRect cr = {rc, 0, nl};
@@ -1723,7 +1728,7 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
 // one size, which makes the helper fetch the pixel's own texel instead of every other one. Only shaders that read those entries are looked at (vka_shader.rs_fetch)
 static struct { uint8_t tx; uint32_t w, h; } g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures are scaled images, and their size when they have one size
 static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, VkDescriptorBufferInfo *bi) {   // 1 = *bi is a support buffer with the scale in it
-    float f = vka_rs_q / 4.0f, rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
+    float f = vkrs_float(vka_rs_q), rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
     if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
     if (rs0 == 1.0f && !v) return 0;
     int alpha = st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS; uint32_t ref = 0;
@@ -1809,6 +1814,14 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; uint64_t ti_ = g_prof ? cntvct() : 0;
             VkImageView v = VK_NULL_HANDLE; VkSampler s = VK_NULL_HANDLE; VkImageLayout lay = VK_IMAGE_LAYOUT_GENERAL;
             // PEANUTS begin: combined image+sampler descriptor memo fast path
+            // PEANUTS: DM_VK_SUBSCREEN: suppress redundant PiP draw on Screen-1 when Screen-2 is actively displaying this sub-screen RT
+            if (st == 1 && vka_sub_active() && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0) {
+                uint32_t sw = 0, sh_ = 0; vka_sub_size(&sw, &sh_); uint64_t sser = vka_sub_serial();
+                if (sser && R.full_w > sw && R.full_h > sh_) {
+                    vka_img *sim = vka_tex_id_img(r[i].tid, VK_NULL_HANDLE);
+                    if (sim && sim->serial == sser) g_sub_skip_draw = 1;
+                }
+            }
             if (r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0 && !g_rtl_pass && !tex_peek_any()
                 && vka_tex_img_samp_rec(r[i].tid, r[i].sid, g_cb, r[i].dim, g_bs_frame, g_bs_fence, &v, &s)) {
                 if (g_class_nlog < 64) class_note(sh, st, &r[i], r[i].tid, 0);
@@ -2699,6 +2712,7 @@ static int bisect_drop(vka_shader *const *sh) {
 }
 
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
+    g_sub_skip_draw = 0;
     static int tick;
     if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
     tick = 0; g_prof = 1; g_pt_ph = -1;
@@ -3134,6 +3148,12 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // PEANUTS: bounded draw ranges
+    // PEANUTS: a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
+    // so tilers (Adreno/Turnip) skip loading/storing untouched colour targets and use larger GMEM tiles (DM_VK_ZONLY_STRIP=0: off)
+    p_set_rt zrt;
+    if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
+        zrt = *rt; zrt.n = 0; rt = &zrt;
+    }
     // PEANUTS(upstream-candidate) begin: reuse the attachment comparison and depth scan if the pass stays open
     int same_targets = R.on && rt_same(rt, has_rt, &R.rt, R.has_rt);
     uint64_t depth_checked_pass = UINT64_MAX;
@@ -3493,6 +3513,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     vka_oq_draw();   // counting samples passed: the pass's first draw (or the first after a report, a reset or a clear) begins an occlusion query
 
     PT(7);
+    if (g_sub_skip_draw) { g_sub_skip_draw = 0; return; }   // PEANUTS: DM_VK_SUBSCREEN: PiP suppressed on Screen-1
     if (g_fs_sub) g_sub_drawn = 1;   // (prepass_draw: its depth reached the draw)
     // The draw
     uint32_t binst = d->b.base_instance;   // PEANUTS: bounded draw ranges

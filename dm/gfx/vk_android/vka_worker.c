@@ -42,6 +42,7 @@ typedef struct {
     const uint8_t **h; int nh;                   // J_SUB: the command handles, in order
     qs_wsnap *ws; int nws;                       // J_SUB: what the syncs of its WAIT_SYNC records held when it was submitted
     int w0done, w0kind; volatile uint32_t *w0word; uint32_t w0mode, w0value; uint64_t w0fence;   // J_SUB: its first wait, when no event signal comes before it (qs_sub.w0kind)
+    int has_b2t;                                 // PEANUTS: J_SUB carries OP_COPY_B2T; wait for replay to snapshot its CPU staging source before submit returns
     uint64_t ticket; tex_t t; double period; int has_crop, crop[4];   // J_PRESENT
 } job_t;
 enum { NJOB = 256 };
@@ -358,14 +359,15 @@ static int up(void) {
     VLOG("replay worker: submissions and presents are replayed on their own thread, at most %d frame%s behind the game (DM_VK_WORKER=0: inline)", g_frames, g_frames == 1 ? "" : "s");
     return 1;
 }
-static void push(const job_t *j) {
+static uint64_t push(const job_t *j) {
     uint64_t t0 = wns();
     pthread_mutex_lock(&g_mu);
     while (g_qin - g_qout >= NJOB || (j->kind == J_PRESENT && g_pres_in - g_pres_out >= (uint64_t)g_frames)) pthread_cond_wait(&g_cv, &g_mu);
     { uint64_t w = wns() - t0; g_room_ns += w; atomic_fetch_add_explicit(&g_room_all, w, memory_order_relaxed); }
-    g_q[g_qin % NJOB] = *j; g_qin++; if (j->kind == J_PRESENT) g_pres_in++;
+    g_q[g_qin % NJOB] = *j; uint64_t seq = ++g_qin; if (j->kind == J_PRESENT) g_pres_in++;
     pthread_cond_broadcast(&g_cv);
     pthread_mutex_unlock(&g_mu);
+    return seq;
 }
 
 // Syncs fenced inside the submission's command lists (OP_FENCE_SYNC), given the submission's fence now: the lists are walked as exec walks them (jumps, calls). On the
@@ -386,6 +388,7 @@ static void fence_syncs(const uint8_t *p, uint64_t fence, int depth, job_t *j, i
         }
         if (h.op == OP_WAIT_EVENT && j && !j->w0done) { p_wait_event w; memcpy(&w, a, sizeof w); j->w0done = 1; if (w.val) { j->w0kind = 1; j->w0word = w.val; j->w0mode = w.mode; j->w0value = w.value; } }
         if (h.op == OP_SIGNAL_EVENT && j) j->w0done = 1;   // a wait after a signal of its own: another queue may wait for that signal, so it is cut at the wait instead
+        if (h.op == OP_COPY_B2T && j) j->has_b2t = 1;
         if (h.size < 8) return;
         p += h.size;
     }
@@ -415,7 +418,12 @@ uint64_t mtl_sub_commit(void) {
     j.h = malloc((size_t)(j.nh ? j.nh : 1) * sizeof *j.h); if (j.nh) memcpy(j.h, g_cur.h, (size_t)j.nh * sizeof *j.h);
     j.fence = vka_fence_next(); j.frame = vka_frame();
     int cap = 0; for (int i = 0; i < j.nh; i++) fence_syncs(j.h[i], j.fence, 0, &j, &cap);
-    push(&j);
+    uint64_t seq = push(&j);
+    if (j.has_b2t && !j.w0kind) {   // PEANUTS: ensure copy_bt snapshots CPU staging buffers before the game's resource thread can reuse them
+        pthread_mutex_lock(&g_mu);
+        while (g_qout < seq) pthread_cond_wait(&g_cv, &g_mu);
+        pthread_mutex_unlock(&g_mu);
+    }
     return j.fence;
 }
 // nvnQueueWaitSync on a fenced sync (hle_nvn.c): the queue's later work waits for that fence's submission
