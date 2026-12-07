@@ -77,7 +77,7 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 <!-- PEANUTS begin -->
 - **Symptom:** a movement and camera route drops frames while the guest main thread spends time in same-core handoff waits and the GPU has headroom.
 - **Cause:** a host sleep between scheduler predicate checks can delay guest main after a higher-priority peer has stopped holding the handoff.
-- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1`, the peer signals on leave or exit under the scheduler mutex. The waiter still checks the same runnable and priority predicates. A timed recheck covers asynchronous state changes. The Android launcher enables this for reviewed `android_thread_tuning` model and main-build pairs with host-managed pacing.
+- **Fix:** with `DM_MAIN_HANDOFF_NOTIFY=1` (default on Android; `0` disables), the peer signals on leave or exit under the scheduler mutex. The waiter still checks the same runnable and priority predicates. A timed recheck covers asynchronous state changes.
 - **Check:** run `peanuts-sync` with notifications enabled and `SYNC_ARGS=--stops` to exercise pause and resume while a handoff is in progress.
 <!-- PEANUTS end -->
 
@@ -121,6 +121,12 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 - **Cause:** Unity's job threads tend to crash together.
 - **Fix:** `crash.c` lets only the first crashing thread print (`crash_gate`); the others stop in `pause()`, and a 15 s alarm ends the process if the dump itself stalls.
 - **Found on:** Unity titles in general.
+
+### A crash in host or driver code names no game code
+
+- **Symptom:** the `CRASH` line's `pc` and `lr` are in `libnxhost.so` or a GPU driver, and the thread dump after it does not say which guest thread crashed. Nothing names the game code that led there.
+- **Fix:** `crash.c` prints `[dm] crash thread: thread 0x51 'MainThread', last svc 0x1d from main+0x31c10, last svcs 0x18 0x1c 0x1d; main build 0123…`. That is the crashing guest thread (the same handle as its `[dm] thread` line), the return address of its last SVC (the game code that last called the host), its last eight SVCs (oldest first, `hle_thread.c`'s `svc_thread_crashed`) and the build ID that the `main+…` offsets belong to. A thread that is not a guest thread prints `not a guest thread`. The log digest puts it into the error's technical line as `guest call main+0x31c10 (svc 0x1d, thread 'MainThread')`.
+- **Found on:** host crashes on guest memory (#1334).
 
 ### The game's process ends and the player sees nothing (Android)
 

@@ -103,6 +103,32 @@ public final class InGamePanel {
         rows.add(quickRow);
         int qk = dev.peanuts.PeanutsPrefs.quickKey(a);
         if (qk != 0) quickRow.value(dev.peanuts.ui.QuickButton.name(qk), false);   // the player's own button for it
+        // PEANUTS: optional live in-game costume picker when the game's host exposes nxhost_costume_*
+        int nCostumes = 0;
+        try { nCostumes = Native.costumeCount(); } catch (UnsatisfiedLinkError ignored) {}
+        if (nCostumes > 0) {
+            GameMenu.Item[] cRow = new GameMenu.Item[1];
+            cRow[0] = new GameMenu.Item("panel", "Costumes", true, () -> {
+                int n = Native.costumeCount();
+                if (n <= 0) return;
+                String[] labels = new String[n];
+                for (int i = 0; i < n; i++) labels[i] = Native.costumeName(i);
+                int cur = Native.costumeCurrent();
+                new PadFocus.Builder(a).setTitle("Costumes").setSingleChoiceItems(labels, cur >= 0 && cur < n ? cur : 0, (d, w) -> {
+                    int r = Native.costumeSelect(w);
+                    d.dismiss();
+                    if (r >= 0) {
+                        cRow[0].value(labels[w], false);
+                        menu.close(null);
+                    } else {
+                        android.widget.Toast.makeText(a, "Switch queued or unavailable here", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+            });
+            int cur = Native.costumeCurrent();
+            if (cur >= 0 && cur < nCostumes) cRow[0].value(Native.costumeName(cur), false);
+            rows.add(cRow[0]);
+        }
         backupRow = new GameMenu.Item("save-up", "Back up the save", false, () -> backup(a));
         rows.add(backupRow);
         rows.add(new GameMenu.Item("buttons", "Button mapping", true, () -> PadMapUi.forGame(a, game(a), () -> {})));   // applies at the next start, as its page says
@@ -110,6 +136,7 @@ public final class InGamePanel {
         GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
             Native.note("stopped by the user");
             ExitWatch.stopped();
+            dev.peanuts.launch.PlayTime.stopped(a);   // PEANUTS: the kill skips onDestroy, so the play time and Last run are written here
             if (a instanceof GameActivity) ((GameActivity) a).backToFrontend();
             android.os.Process.killProcess(android.os.Process.myPid());
         });
