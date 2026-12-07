@@ -35,6 +35,24 @@ final class AutoLaunch {
         }
     }
 
+    /** PEANUTS: optional extra host env entries ("env": { "KEY": "VALUE" }) from assets/peanuts-auto.json. */
+    static java.util.List<String> extraEnv(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            JSONObject env = read(c).optJSONObject("env");
+            if (env == null) return out;
+            java.util.Iterator<String> it = env.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (k == null || k.isEmpty()) continue;
+                String v = env.optString(k, "");
+                if (!v.isEmpty()) out.add(k + "=" + v);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     /** @return true when this launch was filled from the per-game config */
     static boolean fill(Context c, Intent i) {
         if (i.hasExtra("game")) return false;

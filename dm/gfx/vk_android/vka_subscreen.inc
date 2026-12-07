@@ -29,6 +29,107 @@ static int g_sub_recreate;
 static struct { VkCommandBuffer cb; VkFence fence; VkSemaphore acq; vka_img *held; } g_sub_fr[2];
 static unsigned g_sub_fi;
 
+// PEANUTS: 3-slot private GPU snapshot ring for single-buffered sub-screen RTs (e.g. TW101's 854x480 DRC target).
+// Captured on vk-replay inside vka_present_fill() strictly between Frame N's last submit and Frame N+1's first submit,
+// so vk-present always blits a completed Frame N snapshot and never races with Frame N+1 clearing/redrawing the RT.
+#define SUB_SNAP_N 3
+static pthread_mutex_t g_sub_snap_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    VkCommandPool pool;
+    VkImage img[SUB_SNAP_N];
+    VkDeviceMemory mem[SUB_SNAP_N];
+    VkCommandBuffer cb[SUB_SNAP_N];
+    VkFence fence[SUB_SNAP_N];
+    uint32_t w, h;
+    VkFormat fmt;
+    unsigned next;
+} g_sub_snap;
+
+static void sub_snap_destroy_locked(void) {
+    if (!V.dev) return;
+    if (g_sub_snap.pool || g_sub_snap.img[0]) vka_queue_idle();
+    for (int i = 0; i < SUB_SNAP_N; i++) {
+        if (g_sub_snap.fence[i]) { vk.vkDestroyFence(V.dev, g_sub_snap.fence[i], NULL); g_sub_snap.fence[i] = VK_NULL_HANDLE; }
+        if (g_sub_snap.img[i]) { vk.vkDestroyImage(V.dev, g_sub_snap.img[i], NULL); g_sub_snap.img[i] = VK_NULL_HANDLE; }
+        if (g_sub_snap.mem[i]) { vk.vkFreeMemory(V.dev, g_sub_snap.mem[i], NULL); g_sub_snap.mem[i] = VK_NULL_HANDLE; }
+        g_sub_snap.cb[i] = VK_NULL_HANDLE;
+    }
+    if (g_sub_snap.pool) { vk.vkDestroyCommandPool(V.dev, g_sub_snap.pool, NULL); g_sub_snap.pool = VK_NULL_HANDLE; }
+    g_sub_snap.w = g_sub_snap.h = 0;
+    g_sub_snap.fmt = VK_FORMAT_UNDEFINED;
+    g_sub_snap.next = 0;
+}
+
+static int sub_snap_ensure_locked(uint32_t w, uint32_t h, VkFormat fmt) {
+    if (g_sub_snap.w == w && g_sub_snap.h == h && g_sub_snap.fmt == fmt && g_sub_snap.img[0]) return 1;
+    sub_snap_destroy_locked();
+    VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf};
+    if (vk.vkCreateCommandPool(V.dev, &pi, NULL, &g_sub_snap.pool)) { sub_snap_destroy_locked(); return 0; }
+    VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = g_sub_snap.pool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = SUB_SNAP_N};
+    if (vk.vkAllocateCommandBuffers(V.dev, &cai, g_sub_snap.cb)) { sub_snap_destroy_locked(); return 0; }
+    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+    for (int i = 0; i < SUB_SNAP_N; i++) {
+        VkImageCreateInfo ci = {
+            VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = fmt,
+            .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+        VkResult r = vk.vkCreateImage(V.dev, &ci, NULL, &g_sub_snap.img[i]);
+        VkMemoryRequirements mr = {0}; if (!r) vk.vkGetImageMemoryRequirements(V.dev, g_sub_snap.img[i], &mr);
+        VkMemoryAllocateInfo mai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size,
+            .memoryTypeIndex = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0)};
+        if (!r && mai.memoryTypeIndex == UINT32_MAX) r = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (!r) r = vk.vkAllocateMemory(V.dev, &mai, NULL, &g_sub_snap.mem[i]);
+        if (!r) r = vk.vkBindImageMemory(V.dev, g_sub_snap.img[i], g_sub_snap.mem[i], 0);
+        if (!r) r = vk.vkCreateFence(V.dev, &fi, NULL, &g_sub_snap.fence[i]);
+        if (r) { sub_snap_destroy_locked(); return 0; }
+    }
+    g_sub_snap.w = w; g_sub_snap.h = h; g_sub_snap.fmt = fmt;
+    return 1;
+}
+
+static int sub_capture_snapshot(void) {
+    if (!vka_sub_active() || vka_hung()) return -1;
+    uint64_t ser = atomic_load_explicit(&g_sub_serial, memory_order_relaxed);
+    if (!ser) return -1;
+    vka_img *im = vka_tex_acquire(ser);
+    if (!im || !im->inited || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || im->samples != 1) { vka_tex_drop(im); return -1; }
+
+    pthread_mutex_lock(&g_sub_snap_mu);
+    if (!sub_snap_ensure_locked(im->w, im->h, im->f.vk)) {
+        pthread_mutex_unlock(&g_sub_snap_mu); vka_tex_drop(im); return -1;
+    }
+    int slot = (int)(g_sub_snap.next++ % SUB_SNAP_N);
+    if (vk.vkWaitForFences(V.dev, 1, &g_sub_snap.fence[slot], VK_TRUE, 5000000ull) != VK_SUCCESS) {
+        pthread_mutex_unlock(&g_sub_snap_mu); vka_tex_drop(im); return -1;
+    }
+    vk.vkResetFences(V.dev, 1, &g_sub_snap.fence[slot]);
+    VkCommandBuffer cb = g_sub_snap.cb[slot];
+    vk.vkResetCommandBuffer(cb, 0);
+    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    vk.vkBeginCommandBuffer(cb, &bi);
+    vka_barrier(cb);
+    vka_img_barrier(cb, g_sub_snap.img[slot], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageCopy cp = {
+        {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
+        {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
+        {im->w, im->h, 1},
+    };
+    vk.vkCmdCopyImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, g_sub_snap.img[slot], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    vka_img_barrier(cb, g_sub_snap.img[slot], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    vka_barrier(cb);
+    vk.vkEndCommandBuffer(cb);
+
+    VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
+    pthread_mutex_lock(&V.qmu);
+    VkResult r = vka_hung() ? VK_ERROR_DEVICE_LOST : vk.vkQueueSubmit(V.q, 1, &si, g_sub_snap.fence[slot]);
+    pthread_mutex_unlock(&V.qmu);
+    pthread_mutex_unlock(&g_sub_snap_mu);
+    vka_tex_drop(im);
+    return r ? -1 : slot;
+}
+
 static void sub_cfg_refresh(void) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g == atomic_load_explicit(&g_sub_cfg_gen, memory_order_relaxed)) return;
@@ -92,6 +193,11 @@ static void sub_swap_destroy(int surface_too) {
     }
     g_sub_nimg = 0;
     if (g_sub_swap) { vk.vkDestroySwapchainKHR(V.dev, g_sub_swap, NULL); g_sub_swap = VK_NULL_HANDLE; }
+    if (surface_too) {
+        pthread_mutex_lock(&g_sub_snap_mu);
+        sub_snap_destroy_locked();
+        pthread_mutex_unlock(&g_sub_snap_mu);
+    }
     if (surface_too && g_sub_surf) { vk.vkDestroySurfaceKHR(V.inst, g_sub_surf, NULL); g_sub_surf = VK_NULL_HANDLE; }
 }
 
@@ -162,7 +268,7 @@ static void sub_window_take(void) {   // g_pmu held
     g_sub_win_ack = gen; pthread_cond_broadcast(&g_pcv);
 }
 
-static void sub_present_one(void) {
+static void sub_present_one(int snap_slot) {
     if (!g_sub_surf || vka_hung()) return;
     sub_cfg_refresh();
     int want = atomic_load_explicit(&g_sub_w, memory_order_relaxed) != 0;
@@ -172,10 +278,14 @@ static void sub_present_one(void) {
         if (g_sub_swap) sub_swap_destroy(0);
         if (!sub_swap_create()) return;
     }
-    uint64_t ser = atomic_load_explicit(&g_sub_serial, memory_order_relaxed);
-    if (!ser) return;
-    vka_img *im = vka_tex_acquire(ser);
-    if (!im || !im->inited || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || im->samples != 1) { vka_tex_drop(im); return; }
+    int use_snap = snap_slot >= 0 && snap_slot < SUB_SNAP_N;
+    vka_img *im = NULL;
+    if (!use_snap) {
+        uint64_t ser = atomic_load_explicit(&g_sub_serial, memory_order_relaxed);
+        if (!ser) return;
+        im = vka_tex_acquire(ser);
+        if (!im || !im->inited || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || im->samples != 1) { vka_tex_drop(im); return; }
+    }
 
     unsigned k = g_sub_fi++ & 1u;
     if (!g_sub_fr[k].cb) {
@@ -199,6 +309,17 @@ static void sub_present_one(void) {
     if (r == VK_TIMEOUT || r == VK_NOT_READY) { vka_tex_drop(im); return; }
     if (r && r != VK_SUBOPTIMAL_KHR) { vka_tex_drop(im); return; }
 
+    if (use_snap) pthread_mutex_lock(&g_sub_snap_mu);
+    VkImage src_img = use_snap ? g_sub_snap.img[snap_slot] : im->img;
+    VkImageLayout src_lay = use_snap ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
+    int sw = use_snap ? (int)g_sub_snap.w : (int)im->w;
+    int sh = use_snap ? (int)g_sub_snap.h : (int)im->h;
+    if (!src_img || sw <= 0 || sh <= 0) {
+        if (use_snap) pthread_mutex_unlock(&g_sub_snap_mu);
+        vka_tex_drop(im);
+        return;
+    }
+
     vk.vkResetFences(V.dev, 1, &g_sub_fr[k].fence);
     VkCommandBuffer cb = g_sub_fr[k].cb;
     vk.vkResetCommandBuffer(cb, 0);
@@ -207,7 +328,6 @@ static void sub_present_one(void) {
 
     vka_img_barrier(cb, g_sub_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     int ew = (int)g_sub_ext.width, eh = (int)g_sub_ext.height;
-    int sw = (int)im->w, sh = (int)im->h;
     int fr[4]; vka_fit_rect(ew, eh, sw, sh, 0, 100, 5000, 5000, fr);
     int dx = fr[0], dy = fr[1], dw = fr[2], dh = fr[3];
     if (dw < ew || dh < eh) {
@@ -223,7 +343,7 @@ static void sub_present_one(void) {
         {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, y0, 0}, {sw, y1, 1}},
         {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{dx, dy, 0}, {dx + dw, dy + dh, 1}},
     };
-    vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, g_sub_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
+    vk.vkCmdBlitImage(cb, src_img, src_lay, g_sub_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
     vka_img_barrier(cb, g_sub_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     vk.vkEndCommandBuffer(cb);
 
@@ -244,6 +364,7 @@ static void sub_present_one(void) {
         pr = vk.vkQueuePresentKHR(V.q, &pi);
     }
     pthread_mutex_unlock(&V.qmu);
+    if (use_snap) pthread_mutex_unlock(&g_sub_snap_mu);
     g_sub_fr[k].held = im;
     if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_sub_recreate = 1;
 }
