@@ -6,5 +6,6 @@
   "pack": "/sdcard/Games/TheWonderful101/android-pack",
   "save": "/sdcard/Games/TheWonderful101/save",
   "language": "ja",
-  "subscreen": "854x480"
+  "subscreen": "854x480",
+  "upscaler": "bilinear"
 }
