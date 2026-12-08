@@ -1,0 +1,10 @@
+{
+  "title_id": "01004D300C5AE000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/KirbyForgottenLand/KirbyAndTheForgottenLand.nup",
+  "pack": "/sdcard/Games/KirbyForgottenLand/android-pack",
+  "save": "/sdcard/Games/KirbyForgottenLand/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

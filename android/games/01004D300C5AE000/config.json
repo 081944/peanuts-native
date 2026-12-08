@@ -1,0 +1,9 @@
+{
+  "slug": "kirbyfl",
+  "label": "Kirby and the Forgotten Land",
+  "icon": "ic_kirbyfl",
+  "game": "/sdcard/Games/KirbyForgottenLand/KirbyAndTheForgottenLand.nup",
+  "pack": "/sdcard/Games/KirbyForgottenLand/android-pack",
+  "save": "/sdcard/Games/KirbyForgottenLand/save",
+  "pack_engine": "fake"
+}
