@@ -455,12 +455,13 @@ void vka_rp_end(void) {
     g_zlog_pass = 0;
     vka_oq_pass_end();   // an occlusion query active in the pass ends inside it
     if (R.classic) vk.vkCmdEndRenderPass(g_cb); else vk.vkCmdEndRendering(g_cb);
-    // PEANUTS begin: scope pass-end barrier to the stages that wrote in this pass
-    VkPipelineStageFlags src = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkAccessFlags acc = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    // PEANUTS begin: scope pass-end barrier to the stages that wrote in this pass (skip when a pass had no attachments or shader writes, e.g. pure TF/rasterizer-discard)
+    VkPipelineStageFlags src = 0;
+    VkAccessFlags acc = 0;
+    if (R.ncolor) { src |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; acc |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; }
     if (R.df || R.sf) { src |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
     if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
-    vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+    if (src) vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)
@@ -3148,10 +3149,15 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // PEANUTS: bounded draw ranges
-    // PEANUTS: a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
+    // PEANUTS: flush batched transform-feedback captures before any non-TF draw so vertex/indirect readers see the copied streams
+    if (R.on && !tfc && vka_tf_pending()) vka_rp_end();
+    // PEANUTS: a rasterizer-discard draw produces no fragments, so strip unused attachments when no colour/depth pass or clear is open;
+    // a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
     // so tilers (Adreno/Turnip) skip loading/storing untouched colour targets and use larger GMEM tiles (DM_VK_ZONLY_STRIP=0: off)
     p_set_rt zrt;
-    if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
+    if (d->rast_discard && has_rt && !PC.n && (!R.on || (!R.ncolor && !R.df && !R.sf)) && VKA_ENV("DM_VK_TF_BATCH", 1)) {
+        has_rt = 0;
+    } else if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
         zrt = *rt; zrt.n = 0; rt = &zrt;
     }
     // PEANUTS(upstream-candidate) begin: reuse the attachment comparison and depth scan if the pass stays open
