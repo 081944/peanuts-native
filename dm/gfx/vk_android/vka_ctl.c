@@ -71,7 +71,7 @@ static const char *const g_live[] = {"DM_VK_TABLE_PREMAKE", /* PEANUTS: a table'
                                      "DM_LSFG", "DM_LSFG_MULT", "DM_LSFG_TARGET", "DM_LSFG_FLOW", "DM_VK_DISPATCH_ORDER",
                                      "DM_VK_NDSR", "DM_VK_NDSR_SHARP", "DM_VK_NDSR_INPUT", "DM_VK_PRESENT_NEAREST", "DM_VK_CRT", "DM_VK_CRT_LINES", /* PEANUTS: the CRT filter (vka_present.c crt_copy) */
                                      "DM_VK_PRESENT_SGSR", /* PEANUTS: SGSR 1 as the present's scaling step (vka_present.c sgsr_copy) */
-                                     "DM_VK_OCCLUSION", "DM_VK_OQ_PRECISE", "DM_VK_CHUNK_PASS", "DM_VK_ZONLY_STRIP", "DM_VK_SUBSCREEN", NULL};   // (the Upscaler: the in-game panel sends the first, second and fourth)
+                                     "DM_VK_OCCLUSION", "DM_VK_OQ_PRECISE", "DM_VK_CHUNK_PASS", "DM_VK_ZONLY_STRIP", "DM_VK_TF_BATCH", "DM_VK_SUBSCREEN", NULL};   // (the Upscaler: the in-game panel sends the first, second and fourth)
 static int in(const char *const *t, const char *k) { for (; *t; t++) if (!strcmp(*t, k)) return 1; return 0; }
 
 void dm_gfx_ctl_env(const char *key, const char *val) {   // the control thread
