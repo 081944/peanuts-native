@@ -1,6 +1,8 @@
 {
   "title_id": "0100F43008C44000",
   "language": "zh-Hans",
+  "res_scale": "0.67",
+  "upscaler": "sgsr1",
   "game": "/sdcard/Games/PokemonLegendsZA/PokemonLegendsZA.nup",
   "pack": "/sdcard/Games/PokemonLegendsZA/android-pack",
   "save": "/sdcard/Games/PokemonLegendsZA/save",
