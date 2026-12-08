@@ -1,0 +1,10 @@
+{
+  "title_id": "0100F43008C44000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/PokemonLegendsZA/PokemonLegendsZA.nup",
+  "pack": "/sdcard/Games/PokemonLegendsZA/android-pack",
+  "save": "/sdcard/Games/PokemonLegendsZA/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

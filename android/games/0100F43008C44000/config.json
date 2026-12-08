@@ -1,0 +1,9 @@
+{
+  "slug": "pokemonza",
+  "label": "Pokémon Legends: Z-A",
+  "icon": "ic_pokemonza",
+  "game": "/sdcard/Games/PokemonLegendsZA/PokemonLegendsZA.nup",
+  "pack": "/sdcard/Games/PokemonLegendsZA/android-pack",
+  "save": "/sdcard/Games/PokemonLegendsZA/save",
+  "pack_engine": "fake"
+}
