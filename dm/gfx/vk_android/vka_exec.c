@@ -1375,9 +1375,18 @@ static void copy_t2t(const p_copy_t2t *c) {
         if (s->rsc != d->rsc) {
             vka_img *lo = s->rsc ? d : s, *hi = s->rsc ? s : d;
             if (resolve || vka_tex_rs_up(lo, g_cb) <= 0) {
-                int conv = !resolve && s->aspect == VK_IMAGE_ASPECT_COLOR_BIT && d->aspect == VK_IMAGE_ASPECT_COLOR_BIT && !s->f.kind && !d->f.kind && s->f.bw == 1 && d->f.bw == 1 && s->samples == 1 && d->samples == 1
-                           && !(s->depth > 1) && !(d->depth > 1);
-                if (conv) { same = 0; lin = 1; vka_rs_st.conv++; }
+                int conv = 0;
+                if (!resolve && s->samples == 1 && d->samples == 1 && !(s->depth > 1) && !(d->depth > 1) && s->f.bw == 1 && d->f.bw == 1) {
+                    if (s->aspect == VK_IMAGE_ASPECT_COLOR_BIT && d->aspect == VK_IMAGE_ASPECT_COLOR_BIT && !s->f.kind && !d->f.kind) {
+                        conv = 1; lin = 1;
+                    } else if (s->f.kind >= 3 && s->f.kind == d->f.kind && s->aspect == d->aspect && s->f.vk == d->f.vk) {
+                        VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, d->f.vk, &fp);
+                        if ((fp.optimalTilingFeatures & (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) == (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT)) {
+                            conv = 1; lin = 0;
+                        }
+                    }
+                }
+                if (conv) { same = 0; vka_rs_st.conv++; }
                 else if (!vka_tex_rs_down(hi, g_cb, resolve ? RS_WHY_RESOLVE : RS_WHY_COPY_KIND)) {
                     vka_rs_st.skip++; VRED_ONCE("res scale: a texture copy between scaled serial %llu and an unscaled texture was left out (it could not be made 1x then)", (unsigned long long)hi->serial); return; }
             }
