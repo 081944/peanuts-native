@@ -2155,8 +2155,13 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
                 if ((i && r[i - 1].binding == r[i].binding) || (i + 1 < n && r[i + 1].binding == r[i].binding)) continue;
                 int k = vkrs_fb_find(&s->rs_fb, r[i].binding); if (k < 0) continue;
                 vka_img *im = vka_tex_id_img(r[i].tid, g_cb); if (!im) continue;
+                uint8_t sl = s->rs_fb.slot[k];
+                if (!sl) {
+                    if (im->rsc) { vka_rp_end(); vka_rs_st.ctx_key = s->key; if (!vka_tex_rs_down(im, g_cb, RS_WHY_FETCH_MIX)) vka_rs_st.skip++; vka_rs_st.ctx_key = 0; }
+                    continue;
+                }
                 if (cnt < VKRS_FB_MAX) {
-                    g_rsx[st].slot[cnt] = s->rs_fb.slot[k]; g_rsx[st].rsc[cnt] = (uint8_t)(im->rsc != 0);
+                    g_rsx[st].slot[cnt] = sl; g_rsx[st].rsc[cnt] = (uint8_t)(im->rsc != 0);
                     g_rsx[st].sw[cnt] = im->w; g_rsx[st].sh[cnt] = im->h; cnt++;
                 }
                 if (im->rsc) ns++; else nu++;
