@@ -1346,6 +1346,58 @@ static int t2t_depth_draw(vka_img *s, vka_img *d, VkImageSubresourceLayers ss, V
                                                             (unsigned long long)s->serial, ss.mipLevel, (unsigned long long)d->serial, ds.mipLevel, dr.extent.width, dr.extent.height);
     return 1;
 }
+// Multisample depth / stencil resolve through dynamic rendering (Vulkan 1.2+ core depth-stencil resolve):
+// vkCmdResolveImage only handles colour aspects; an empty vkCmdBeginRendering pass with resolveMode = SAMPLE_ZERO
+// resolves the MSAA depth/stencil attachment into the 1x target while LOAD/STORE preserves the MSAA source.
+static int t2t_depth_resolve(vka_img *s, vka_img *d, VkImageSubresourceLayers ss, VkImageSubresourceLayers ds,
+                             int sx, int sy, int dx, int dy, uint32_t rw, uint32_t rh) {
+    if (!(s->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) || !(d->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
+        || s->depth > 1 || d->depth > 1 || s->f.vk != d->f.vk || sx != dx || sy != dy) {
+        VRED_ONCE("depth resolve (serial %llu → %llu, format %d → %d, %d,%d → %d,%d): cannot resolve through dynamic rendering",
+                  (unsigned long long)s->serial, (unsigned long long)d->serial, s->f.vk, d->f.vk, sx, sy, dx, dy);
+        return 0;
+    }
+    static _Atomic int ds_modes_init;
+    static VkResolveModeFlags s_dmodes, s_smodes;
+    if (!atomic_load_explicit(&ds_modes_init, memory_order_acquire)) {
+        VkPhysicalDeviceVulkan12Properties p12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
+        VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &p12};
+        vk.vkGetPhysicalDeviceProperties2(V.pd, &p2);
+        s_dmodes = p12.supportedDepthResolveModes;
+        s_smodes = p12.supportedStencilResolveModes;
+        atomic_store_explicit(&ds_modes_init, 1, memory_order_release);
+    }
+    int want_d = (ss.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0 && (s_dmodes & VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) != 0;
+    int want_s = (ss.aspectMask & VK_IMAGE_ASPECT_STENCIL_BIT) != 0 && (s_smodes & VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) != 0;
+    if (!want_d && !want_s) { VRED_ONCE("depth resolve: device reports no SAMPLE_ZERO resolve mode"); return 0; }
+    VkRect2D area = {{dx, dy}, {rw, rh}};
+    vka_barrier(g_cb);
+    for (uint32_t i = 0; i < ds.layerCount; i++) {
+        VkImageView sv = vka_view(s, s->f.vk, VK_IMAGE_VIEW_TYPE_2D, ss.aspectMask, ss.mipLevel, 1, ss.baseArrayLayer + i, 1, NULL);
+        VkImageView dv = vka_view(d, d->f.vk, VK_IMAGE_VIEW_TYPE_2D, ds.aspectMask, ds.mipLevel, 1, ds.baseArrayLayer + i, 1, NULL);
+        if (!sv || !dv) return 0;
+        VkRenderingAttachmentInfo da = {
+            VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = sv, .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT,
+            .resolveImageView = dv, .resolveImageLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        };
+        VkRenderingInfo ri = {
+            VK_STRUCTURE_TYPE_RENDERING_INFO,
+            .renderArea = area, .layerCount = 1,
+            .pDepthAttachment = want_d ? &da : NULL,
+            .pStencilAttachment = want_s ? &da : NULL,
+        };
+        vk.vkCmdBeginRendering(g_cb, &ri);
+        vk.vkCmdEndRendering(g_cb);
+    }
+    static _Atomic int n;
+    if (!atomic_exchange(&n, 1))
+        VLOG("depth resolve via dynamic rendering: serial %llu (%u samples) → serial %llu, %ux%u (aspect %#x)",
+             (unsigned long long)s->serial, s->samples, (unsigned long long)d->serial, rw, rh, ss.aspectMask);
+    return 1;
+}
 static void copy_t2t(const p_copy_t2t *c) {
     if (!c->src || !c->dst) return;
     vka_img *s = vka_tex_get_src(c->src, g_cb), *d = vka_tex_get(c->dst, g_cb);   // PEANUTS: the source is read (vka_tex_get_src)
@@ -1420,7 +1472,7 @@ static void copy_t2t(const p_copy_t2t *c) {
                  c->dr.width, c->dr.height, (unsigned long long)d->serial, (long long)rw, (long long)rh); }
         VkImageResolve r = {ss, {c->sr.xoffset, c->sr.yoffset, 0}, ds, {c->dr.xoffset, c->dr.yoffset, 0}, {(uint32_t)rw, (uint32_t)rh, 1}};
         if (sa == VK_IMAGE_ASPECT_COLOR_BIT) vk.vkCmdResolveImage(g_cb, s->img, VK_IMAGE_LAYOUT_GENERAL, d->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
-        else VRED_ONCE("depth resolve is not on Vulkan yet");
+        else if (!t2t_depth_resolve(s, d, ss, ds, c->sr.xoffset, c->sr.yoffset, c->dr.xoffset, c->dr.yoffset, (uint32_t)rw, (uint32_t)rh)) return;
     } else if (c->sr.width == c->dr.width && c->sr.height == c->dr.height && !(c->flags & (NVN_COPY_FLAGS_MIRROR_X_BIT | NVN_COPY_FLAGS_MIRROR_Y_BIT | NVN_COPY_FLAGS_MIRROR_Z_BIT))
                && s->samples == d->samples && tsf.bpb == tdf.bpb && tsf.bw == tdf.bw && tsf.bh == tdf.bh
                && ((tsf.vk == tdf.vk && tsf.srgb == tdf.srgb) || sa != VK_IMAGE_ASPECT_COLOR_BIT || (tsf.kind && tsf.kind < 3 && tdf.kind && tdf.kind < 3))) {   // PEANUTS: srgb (see above); tsf / tdf: the textures' formats (above)
