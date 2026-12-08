@@ -1,0 +1,10 @@
+{
+  "title_id": "01001C500E72E000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/DragonQuestBuilders2/DragonQuestBuilders2.nup",
+  "pack": "/sdcard/Games/DragonQuestBuilders2/android-pack",
+  "save": "/sdcard/Games/DragonQuestBuilders2/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

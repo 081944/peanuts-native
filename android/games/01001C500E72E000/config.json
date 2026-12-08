@@ -1,0 +1,9 @@
+{
+  "slug": "dqb2",
+  "label": "DRAGON QUEST BUILDERS 2",
+  "icon": "ic_dqb2",
+  "game": "/sdcard/Games/DragonQuestBuilders2/DragonQuestBuilders2.nup",
+  "pack": "/sdcard/Games/DragonQuestBuilders2/android-pack",
+  "save": "/sdcard/Games/DragonQuestBuilders2/save",
+  "pack_engine": "fake"
+}
