@@ -1,0 +1,9 @@
+{
+  "slug": "dsr",
+  "label": "DARK SOULS: REMASTERED",
+  "icon": "ic_dsr",
+  "game": "/sdcard/Games/DarkSoulsRemastered/DarkSoulsRemastered.nup",
+  "pack": "/sdcard/Games/DarkSoulsRemastered/android-pack",
+  "save": "/sdcard/Games/DarkSoulsRemastered/save",
+  "pack_engine": "fake"
+}

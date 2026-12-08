@@ -1,0 +1,10 @@
+{
+  "title_id": "01004AB00A260000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/DarkSoulsRemastered/DarkSoulsRemastered.nup",
+  "pack": "/sdcard/Games/DarkSoulsRemastered/android-pack",
+  "save": "/sdcard/Games/DarkSoulsRemastered/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

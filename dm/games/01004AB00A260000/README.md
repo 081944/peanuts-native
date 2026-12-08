@@ -64,6 +64,10 @@ SDK 4.5.0 boots, one each:
 - From a fresh save, `DM_KBD=Ash DM_KEYS="20:A~0.2,25:Plus~0.2,40:A~0.2,50:A~0.2,60:A~0.2,70:B~0.2,80:Down~0.08,82:B~0.2,90:Up~0.08,92:B~0.2,100:Down~0.08,102:B~0.2,110:B~0.2,116:B~0.2,122:B~0.2*15/3,168:Left~0.1,170:B~0.2,185:Plus~0.2,190:B~0.2,200:Plus~0.2,210:B~0.2"` goes through the two network notices, New Game, the first-run settings, character creation (a Warrior with the default look) and the opening into the Asylum cell (control at about 245 s). The steps are in seconds, not frames: the loads take different frame counts from run to run.
 - From a save made there, `DM_KEYS="20:A,25:Plus,40:A,50:A,60:A,70:B,76:B,82:B"` continues into the cell at about 90 s.
 
+## Android
+
+- 2026-12-08, dedicated APK: `dev.nxnative.android.dsr` on the AYN Thor (Adreno 740), Turnip v26.0.0 R8 (driver ID 18), `DarkSoulsRemastered.nup` (3.66 GiB, update v196608 / 1.0.3) and its 123.8 MiB `android-pack` (all 3,099 shaders / 3,114 modules valid for `spirv-val --target-env vulkan1.3`). Booted through the logos and title at 60.0 fps (`300 / 0 / 0 / 0` refreshes, 0 dropped frames, on-screen p99 16.68 ms, 0 failed pipelines, 0 audio underruns, footprint ~1.12 GiB). In-game Asylum/gameplay verification is open.
+
 ## Found on this game
 
 General host changes first needed here; each applies to every game:
