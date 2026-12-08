@@ -9,6 +9,8 @@
   "companion": "",
   "env": {
     "DM_VK_ENC": "0",
-    "PN_LOCK_SPIN": "30"
+    "PN_LOCK_SPIN": "30",
+    "DM_QOS_MAP": "1",
+    "DM_VK_ADPF": "0"
   }
 }
