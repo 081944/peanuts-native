@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "type": "dual-screen-mod",
+ "title_id": "0100F43008C44000",
+ "name": "Pokemon Legends Z-A dual screen",
+ "version": "1.1.0",
+ "min_runtime": 25,
+ "requires_module": true,
+ "module": {
+  "abi": 1,
+  "build_ids": [
+   "B1F12FD919EAE86AB8A978317677E64BCE443D1F000000000000000000000000"
+  ],
+  "libraries": {
+   "android-arm64-v8a": {
+    "path": "modules/android-arm64-v8a/0100F43008C44000.so",
+    "sha256": "69b20ddea6d2ae532d443c0daaf3bf8be2b25e94c20a7b0487a58e5c2ab90e96"
+   },
+   "linux-x86_64": {
+    "path": "modules/linux-x86_64/0100F43008C44000.so",
+    "sha256": "9782364a96d1efb0f001274429144e715b40af597b448693614597764923c490"
+   }
+  }
+ }
+}

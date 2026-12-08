@@ -3,10 +3,13 @@
   "language": "zh-Hans",
   "res_scale": "0.67",
   "upscaler": "sgsr1",
+  "env": {
+    "TU_DEBUG": "nolrz"
+  },
   "game": "/sdcard/Games/PokemonLegendsZA/PokemonLegendsZA.nup",
   "pack": "/sdcard/Games/PokemonLegendsZA/android-pack",
   "save": "/sdcard/Games/PokemonLegendsZA/save",
   "run": true,
   "skip_driver_prompt": true,
-  "companion": ""
+  "companion": "companions/PokemonLegendsZA"
 }
