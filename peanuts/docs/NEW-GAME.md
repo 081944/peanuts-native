@@ -17,7 +17,7 @@ Keep every game file and everything made from it outside the repository, beside 
 4. **Give the test app its own Keys and Firmware.** A test app is a separate app with its own data, and the release app's settings do not carry over. Without the firmware's shared fonts, some games crash at startup on a missing glyph (`CRASH sig=11 … x1=0x25a1`: U+25A1). Such a game goes into `FontGate.NEED_FONTS`.
 5. **Start the game from the Peanuts library**, not with an `am start` intent. The library's Play writes the game's env lines: `DM_SHARED_FONT` (the firmware fonts) and `PN_BUILD_ID` (the whole build ID that a companion's native module checks). Without them you get the fallback font, and the companion log says `native module rejected this game build` with a black second screen.
 6. **Never install a local build over the release app.** It is signed with another key, so Android refuses the update, and uninstalling the release deletes its saves. Build the test app under another id ([step 6](#6-a-test-app)).
-7. **Test on the system driver and on Turnip**, and say in the pull request what you did not test.
+7. **Test on Turnip only**, the default driver; the system driver is not tested. Report a problem on Turnip as it is, and say in the pull request what you did not test.
 
 ## 0. Setup (once)
 
@@ -150,10 +150,10 @@ In the test app:
 
 1. Settings › Library: **Keys** (your `prod.keys`), **Firmware** (your firmware folder or `.zip`), and the **game folder** (`/sdcard/Peanut Roms`).
 2. Install the companion, if there is one, from the catalog (eden-duo-companions), and check that its manifest's build IDs cover your build.
-3. Start the game from the library. Play about 20 seconds past the title, on the system driver, then on Turnip (Settings › GPU driver).
+3. Start the game from the library on Turnip, the default driver (Settings › GPU driver). Play about 20 seconds past the title. Do not run the system driver: report a problem on Turnip as it is.
 4. Read the log: `/sdcard/Android/data/dev.nxnative.android.peanutstest/files/logs/<TITLE ID>-<time>.log` and its `.digest.txt` (or `python scripts/log_digest.py <log>`). Check the `[vk] driver:` line (Turnip is driver ID 18), `PN_BUILD_ID`, `shared font … firmware/fonts`, the `[nvn] frame` lines, `CRASH` and `[RED]`. The companion logs to logcat: `adb logcat -d | grep -E "mod_module|module_ready"` (want `module_ready=1 build_match=1`).
 5. Screenshots: `adb exec-out screencap -p > top.png`, and for the second screen `adb exec-out screencap -d <physical display id> -p > bottom.png` (the ids are in `adb shell dumpsys display | grep uniqueId`, as `local:<id>`).
-6. Collect the pipeline keys of each driver's run: `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/temp/<TITLE ID>/vk_pipelines.keys keys-<driver>.keys` after each run (delete that folder before the first run, for a fresh cache). They go in the pull request as attachments ([CONTRIBUTING.md](CONTRIBUTING.md#a-new-game-pull-request), "Prewarm seed").
+6. Collect the pipeline keys of the run: `adb pull /sdcard/Android/data/dev.nxnative.android.peanutstest/files/temp/<TITLE ID>/vk_pipelines.keys keys-turnip.keys` after the run (delete that folder before it, for a fresh cache). They go in the pull request as attachments ([CONTRIBUTING.md](CONTRIBUTING.md#a-new-game-pull-request), "Prewarm seed").
 7. Measure each frame rate cap the profile offers: the median and slowest frame times and the game speed ([FPS-METHODS.md](FPS-METHODS.md)).
 8. Force-stop the test app afterwards (`adb shell am force-stop dev.nxnative.android.peanutstest`). Never delete or overwrite a save folder.
 
