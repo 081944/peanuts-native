@@ -1,0 +1,10 @@
+{
+  "title_id": "0100DCA0064A6000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/LuigisMansion3/LuigisMansion3.nup",
+  "pack": "/sdcard/Games/LuigisMansion3/android-pack",
+  "save": "/sdcard/Games/LuigisMansion3/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

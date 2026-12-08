@@ -1,0 +1,9 @@
+{
+  "slug": "lm3",
+  "label": "Luigi's Mansion 3",
+  "icon": "ic_lm3",
+  "game": "/sdcard/Games/LuigisMansion3/LuigisMansion3.nup",
+  "pack": "/sdcard/Games/LuigisMansion3/android-pack",
+  "save": "/sdcard/Games/LuigisMansion3/save",
+  "pack_engine": "fake"
+}
