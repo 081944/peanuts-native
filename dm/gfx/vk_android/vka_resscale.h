@@ -239,9 +239,12 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
         p += n;
     }
     if (fb && !fb->all && fb->n > 0) {
-        int ok = 1;
-        for (uint32_t i = 0; i < fb->n; i++) if (fb->slot[i] < 1 || fb->slot[i] > 72) { ok = 0; break; }
-        fb->per_tex = (uint8_t)ok;
+        int ok = 1, any_slot = 0;
+        for (uint32_t i = 0; i < fb->n; i++) {
+            if (fb->slot[i] == 0xFF) { ok = 0; break; }
+            if (fb->slot[i] >= 1 && fb->slot[i] <= 72) any_slot = 1;
+        }
+        fb->per_tex = (uint8_t)(ok && any_slot);
     }
     #undef VKRS_OK
     free(id);
