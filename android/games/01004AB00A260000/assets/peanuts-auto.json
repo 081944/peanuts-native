@@ -6,5 +6,9 @@
   "save": "/sdcard/Games/DarkSoulsRemastered/save",
   "run": true,
   "skip_driver_prompt": true,
-  "companion": ""
+  "companion": "",
+  "env": {
+    "DM_VK_ENC": "0",
+    "PN_LOCK_SPIN": "30"
+  }
 }
