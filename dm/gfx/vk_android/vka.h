@@ -374,10 +374,19 @@ int vka_tex_rs_up(vka_img *im, VkCommandBuffer cb);               // 1 = scaled 
 int vka_tex_rs_down(vka_img *im, VkCommandBuffer cb, int why);    // 1 = at 1x (now or already), 0 = it could not be made 1x now; no render pass open in cb
 void vka_rs_stats(char *b, size_t n, double frames);
 int vka_rp_rs(const p_set_rt *rt, int has_rt);                    // vka_draw.c: the targets brought to one scale: 1 scaled, 0 at 1x, -1 not possible this time
-// A rectangle of the texture's level 0 as im's pixels (unchanged for an unscaled image); 0 = nothing of it lies inside
-static inline int vka_rs_rect(const vka_img *im, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+// A rectangle of the texture's level lv as im's pixels (unchanged for an unscaled image); 0 = nothing of it lies inside
+static inline int vka_rs_rect_lv(const vka_img *im, uint32_t lv, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     if (!im->rsc) return 1;
-    return vkrs_region(x, w, (uint32_t)im->d.width, vka_rs_q) && vkrs_region(y, h, (uint32_t)im->d.height, vka_rs_q);
+    uint32_t dw = (uint32_t)im->d.width >> lv ? (uint32_t)im->d.width >> lv : 1;
+    uint32_t dh = (uint32_t)im->d.height >> lv ? (uint32_t)im->d.height >> lv : 1;
+    if (!vkrs_region(x, w, dw, vka_rs_q) || !vkrs_region(y, h, dh, vka_rs_q)) return 0;
+    uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
+    if (*x + *w > (int32_t)lw) *w = (int32_t)lw - *x;
+    if (*y + *h > (int32_t)lh) *h = (int32_t)lh - *y;
+    return *w > 0 && *h > 0;
+}
+static inline int vka_rs_rect(const vka_img *im, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    return vka_rs_rect_lv(im, 0, x, y, w, h);
 }
 // PEANUTS end
 // Texture level lv as a level of im (a sparse or soft texture's image starts at level im->base): 0 when the image does not hold it

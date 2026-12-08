@@ -455,12 +455,13 @@ void vka_rp_end(void) {
     g_zlog_pass = 0;
     vka_oq_pass_end();   // an occlusion query active in the pass ends inside it
     if (R.classic) vk.vkCmdEndRenderPass(g_cb); else vk.vkCmdEndRendering(g_cb);
-    // PEANUTS begin: scope pass-end barrier to the stages that wrote in this pass
-    VkPipelineStageFlags src = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkAccessFlags acc = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    // PEANUTS begin: scope pass-end barrier to the stages that wrote in this pass (skip when a pass had no attachments or shader writes, e.g. pure TF/rasterizer-discard)
+    VkPipelineStageFlags src = 0;
+    VkAccessFlags acc = 0;
+    if (R.ncolor) { src |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; acc |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; }
     if (R.df || R.sf) { src |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
     if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
-    vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+    if (src) vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)
@@ -1377,7 +1378,7 @@ typedef struct { VkBuffer buf; VkDeviceSize off; } c0_at;
 static struct { int valid; vka_span s; uint64_t k[3]; uint8_t b[DMSH_DRV_SIZE]; } g_dm[VKA_NSTAGE][3];   // k: what the bytes were filled from (drv_key)
 static struct { int valid; vka_gmem_gen_t gen; vka_span s; } g_gm;   // PEANUTS: segment + sparse pair gen
 static struct { int valid; uint32_t ref; vka_span s; } g_sm_ref;   // the support buffer with the alpha test's reference (stage_writes)
-static struct { int valid, alpha; uint32_t ref; float rs0, v; vka_span s; } g_sm_rs;   // PEANUTS: the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
+static struct { int valid, alpha; uint32_t ref; float rs0, v; uint64_t hash; vka_span s; } g_sm_rs;   // PEANUTS: the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
 static int g_drv_memo = 1, g_drv_stamp = 1; static uint64_t g_dm_hit, g_dm_miss, g_dm_stamp;
 static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* PEANUTS: g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
 // What a graphics stage's segment is filled from (vka_bind.c vka_drv_fill), as stamps and values: c0 from the stage's storage buffers, the base instance and the sample
@@ -1726,19 +1727,40 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
 // fetch from the stage's i-th plain 2D texture (and unscales its size query): the library does not say which binding i is, so every entry gets the factor when all the
 // stage's plain 2D textures it fetches from or sizes are scaled images (the entries of textures it only samples are not read) and stays 1 when none is (rs_fetch_fix makes it one or the other); negative in a pixel shader whose pass and textures are
 // one size, which makes the helper fetch the pixel's own texel instead of every other one. Only shaders that read those entries are looked at (vka_shader.rs_fetch)
-static struct { uint8_t tx; uint32_t w, h; } g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures are scaled images, and their size when they have one size
+static struct {
+    uint8_t tx, per_tex, n;
+    uint32_t w, h;
+    uint8_t slot[VKRS_FB_MAX], rsc[VKRS_FB_MAX];
+    uint32_t sw[VKRS_FB_MAX], sh[VKRS_FB_MAX];
+} g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures (uniform or per-slot)
 static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, VkDescriptorBufferInfo *bi) {   // 1 = *bi is a support buffer with the scale in it
     float f = vkrs_float(vka_rs_q), rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
-    if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
-    if (rs0 == 1.0f && !v) return 0;
+    uint64_t h = 0; float sv[VKRS_FB_MAX];
+    if (g_rsx[st].per_tex) {
+        if (rs0 == 1.0f && !g_rsx[st].tx) return 0;
+        h = 1469598103934665603ull;
+        for (int j = 0; j < g_rsx[st].n; j++) {
+            float x = g_rsx[st].rsc[j] ? (st == 1 && rs0 != 1.0f && g_rsx[st].sw[j] == R.full_w && g_rsx[st].sh[j] == R.full_h ? -f : f) : 1.0f;
+            sv[j] = x; uint32_t bits; memcpy(&bits, &x, 4);
+            h = (h ^ ((uint64_t)g_rsx[st].slot[j] << 32 | bits)) * 1099511628211ull;
+        }
+        if (!h) h = 1;
+    } else {
+        if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
+        if (rs0 == 1.0f && !v) return 0;
+    }
     int alpha = st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS; uint32_t ref = 0;
     if (alpha) memcpy(&ref, &d->alpha_ref, 4);   // word 0: the alpha test's reference, as below
-    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
+    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v && g_sm_rs.hash == h) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
     vka_span s; if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return 0;
     memcpy(s.ptr, g_support.ptr, VKA_SUPPORT_SIZE); if (alpha) memcpy(s.ptr, &ref, 4);
     memcpy(s.ptr + 192, &rs0, 4);
-    if (v != 0) for (int i = 1; i < 73; i++) memcpy(s.ptr + 192 + 16 * i, &v, 4);
-    g_sm_rs.valid = 1; g_sm_rs.alpha = alpha; g_sm_rs.ref = ref; g_sm_rs.rs0 = rs0; g_sm_rs.v = v; g_sm_rs.s = s;
+    if (g_rsx[st].per_tex) {
+        for (int j = 0; j < g_rsx[st].n; j++) memcpy(s.ptr + 192 + 16 * g_rsx[st].slot[j], &sv[j], 4);
+    } else if (v != 0) {
+        for (int i = 1; i < 73; i++) memcpy(s.ptr + 192 + 16 * i, &v, 4);
+    }
+    g_sm_rs.valid = 1; g_sm_rs.alpha = alpha; g_sm_rs.ref = ref; g_sm_rs.rs0 = rs0; g_sm_rs.v = v; g_sm_rs.hash = h; g_sm_rs.s = s;
     *bi = (VkDescriptorBufferInfo){s.buf, s.off, VKA_SUPPORT_SIZE};
     return 1;
 }
@@ -2126,6 +2148,28 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
     for (int st = 0; st < VKA_NSTAGE; st++) {
         const vka_shader *s = sh[st]; if (!s || !s->rs_fetch || (st == 1 && d->rast_discard)) continue;
         const vka_res *r = g_wk.r[st]; int n = g_wk.n[st], ns = 0, nu = 0, same = 1, mixed = 0; uint32_t w = 0, h = 0;
+        if (s->rs_fb.per_tex) {
+            uint8_t cnt = 0;
+            for (int i = 0; i < n; i++) {
+                if (r[i].what != VKA_R_TEX || !r[i].tid || (r[i].dim & (DMSH_VK_DIM_MASK | DMSH_VK_DIM_ARRAY | DMSH_VK_DIM_MS)) != 1) continue;
+                if ((i && r[i - 1].binding == r[i].binding) || (i + 1 < n && r[i + 1].binding == r[i].binding)) continue;
+                int k = vkrs_fb_find(&s->rs_fb, r[i].binding); if (k < 0) continue;
+                vka_img *im = vka_tex_id_img(r[i].tid, g_cb); if (!im) continue;
+                uint8_t sl = s->rs_fb.slot[k];
+                if (!sl) {
+                    if (im->rsc) { vka_rp_end(); vka_rs_st.ctx_key = s->key; if (!vka_tex_rs_down(im, g_cb, RS_WHY_FETCH_MIX)) vka_rs_st.skip++; vka_rs_st.ctx_key = 0; }
+                    continue;
+                }
+                if (cnt < VKRS_FB_MAX) {
+                    g_rsx[st].slot[cnt] = sl; g_rsx[st].rsc[cnt] = (uint8_t)(im->rsc != 0);
+                    g_rsx[st].sw[cnt] = im->w; g_rsx[st].sh[cnt] = im->h; cnt++;
+                }
+                if (im->rsc) ns++; else nu++;
+            }
+            g_rsx[st].per_tex = 1; g_rsx[st].n = cnt; g_rsx[st].tx = (uint8_t)(ns > 0);
+            if (ns) vka_rs_st.fd_all++; else vka_rs_st.fd_none++;
+            continue;
+        }
         for (int pass = 0; pass < 2; pass++) {
             ns = nu = 0; same = 1; w = h = 0;
             for (int i = 0; i < n; i++) {
@@ -3148,10 +3192,15 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // PEANUTS: bounded draw ranges
-    // PEANUTS: a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
+    // PEANUTS: flush batched transform-feedback captures before any non-TF draw so vertex/indirect readers see the copied streams
+    if (R.on && !tfc && vka_tf_pending()) vka_rp_end();
+    // PEANUTS: a rasterizer-discard draw produces no fragments, so strip unused attachments when no colour/depth pass or clear is open;
+    // a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
     // so tilers (Adreno/Turnip) skip loading/storing untouched colour targets and use larger GMEM tiles (DM_VK_ZONLY_STRIP=0: off)
     p_set_rt zrt;
-    if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
+    if (d->rast_discard && has_rt && !PC.n && (!R.on || (!R.ncolor && !R.df && !R.sf)) && VKA_ENV("DM_VK_TF_BATCH", 1)) {
+        has_rt = 0;
+    } else if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
         zrt = *rt; zrt.n = 0; rt = &zrt;
     }
     // PEANUTS(upstream-candidate) begin: reuse the attachment comparison and depth scan if the pass stays open

@@ -62,11 +62,14 @@ static int rs_can_locked(vka_img *im) {
     const nvn_texdesc *d = &im->d; int no = 0;
     static int pot = -1; if (pot < 0) { const char *e = getenv("DM_RES_SCALE_POT"); pot = e && atoi(e) != 0; }
     uint32_t lim = V.props.limits.maxImageDimension2D;
+    uint32_t sw_ = vkrs_dim((uint32_t)d->width, vka_rs_q), sh_ = vkrs_dim((uint32_t)d->height, vka_rs_q);
+    uint32_t m_ = sw_ > sh_ ? sw_ : sh_, max_lv = 1; while (m_ > 1) { m_ >>= 1; max_lv++; }
     if (im->mode != ST_ZERO || im->from_mem || im->track || im->vtrack || im->wt || im->is_video || im->rs || im->vpool || im->soft || im->base) no = 1;   // not GPU content alone
-    else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels != 1 || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // PEANUTS: #734
+    else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels > max_lv || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // PEANUTS: allow mipmapped 2D GPU-only targets (e.g. Hi-Z depth pyramids) whose mip count fits scaled size
     else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;   // PEANUTS: NVN_TEXTURE_FLAGS_IMAGE is set on all RTs by nn::gfx even with 0 storage writes; RS_WHY_STORAGE scales down on actual storage binding
+    else if (vka_rs_q < VKRS_ONE && (d->flags & NVN_TEXTURE_FLAGS_DISPLAY)) no = 1;                      // PEANUTS: keep swapchain/UI display targets at 1x when downscaling so HUD and text stay sharp at native resolution while 3D stays scaled
     else if (!pot && d->width == d->height && !(d->width & (d->width - 1))) no = 1;                      // a power-of-two square
-    else if (vkrs_dim((uint32_t)d->width, vka_rs_q) > lim || vkrs_dim((uint32_t)d->height, vka_rs_q) > lim) no = 1;
+    else if (sw_ > lim || sh_ > lim) no = 1;
     else if (im->f.kind <= 2 && !rs_blit_ok(im->f.vk)) no = 1;                                           // a colour format without blits: no scaled copy into or out of it (an integer one blits nearest, #703)   // PEANUTS: #734
     else if (vkrs_deny_find(&g_rs_deny, (uint32_t)d->width, (uint32_t)d->height, (uint32_t)im->f.vk, (uint32_t)d->flags) >= 0) no = 1;
     if (no) { im->rs_no = 1; return 0; }   // (none of these changes for an image; a shape denied later is found at the next question)
@@ -106,11 +109,15 @@ static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int s
     vka_img_barrier(cb, n->img, n->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     const char *content = "cleared (nothing drawn into it yet)";
     int color = im->f.kind == 0, blit = im->gpu_owned && rs_blit_ok(im->f.vk);
-    if (blit) {   // what the GPU drew, at the new size
-        VkImageSubresourceLayers sr = {im->aspect, 0, 0, 1};
-        VkImageBlit b = {sr, {{0, 0, 0}, {(int32_t)im->w, (int32_t)im->h, 1}}, sr, {{0, 0, 0}, {(int32_t)n->w, (int32_t)n->h, 1}}};
+    if (blit) {   // what the GPU drew, at the new size (all mip levels)
         int lin = color && (feats(im->f.vk) & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
-        vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        for (uint32_t lv = 0; lv < im->levels; lv++) {
+            uint32_t lsw = im->w >> lv ? im->w >> lv : 1, lsh = im->h >> lv ? im->h >> lv : 1;
+            uint32_t ldw = n->w >> lv ? n->w >> lv : 1, ldh = n->h >> lv ? n->h >> lv : 1;
+            VkImageSubresourceLayers sr = {im->aspect, lv, 0, 1};
+            VkImageBlit b = {sr, {{0, 0, 0}, {(int32_t)lsw, (int32_t)lsh, 1}}, sr, {{0, 0, 0}, {(int32_t)ldw, (int32_t)ldh, 1}}};
+            vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        }
         content = lin ? "content blitted (linear)" : "content blitted (nearest)";
     } else {
         VkImageSubresourceRange rg = {n->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
