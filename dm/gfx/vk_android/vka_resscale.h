@@ -102,7 +102,7 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
     uint32_t bound = w[3]; if (!bound || bound > (1u << 22)) return 0;
     typedef struct {
         uint32_t cv, bind, src, qbind, param_add;
-        uint8_t isc, hasb, set1, dim1, param1, slot;
+        uint8_t isc, hasb, set1, dim1, plain2d, param1, slot;
     } vkrs_id;
     typedef struct { uint32_t fn, add; uint8_t arg; } vkrs_helper;
     vkrs_id *id = (vkrs_id *)calloc(bound, sizeof *id); if (!id) return 0;
@@ -118,9 +118,10 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
         switch (op) {
         case 71: if (n >= 4 && VKRS_OK(a[0])) { if (a[1] == 33) { id[a[0]].bind = a[2]; id[a[0]].hasb = 1; } else if (a[1] == 34) id[a[0]].set1 = (uint8_t)(a[2] < 254 ? a[2] + 1 : 255); } break;
         case 43: if (n == 4 && VKRS_OK(a[1])) { id[a[1]].cv = a[2]; id[a[1]].isc = 1; } break;
-        case 25: if (n >= 4 && VKRS_OK(a[0])) id[a[0]].dim1 = (uint8_t)(a[2] < 254 ? a[2] + 1 : 0); break;
-        case 27: case 28: case 29: if (n >= 3 && VKRS_OK(a[0]) && VKRS_OK(a[1])) id[a[0]].dim1 = id[a[1]].dim1; break;
-        case 32: if (n >= 4 && VKRS_OK(a[0]) && VKRS_OK(a[2])) id[a[0]].dim1 = id[a[2]].dim1; break;
+        case 25: if (n >= 4 && VKRS_OK(a[0])) { id[a[0]].dim1 = (uint8_t)(a[2] < 254 ? a[2] + 1 : 0); id[a[0]].plain2d = (uint8_t)(a[2] == 1 && (n < 7 || (!a[4] && !a[5]))); } break;
+        case 27: if (n >= 3 && VKRS_OK(a[0]) && VKRS_OK(a[1])) { id[a[0]].dim1 = id[a[1]].dim1; id[a[0]].plain2d = id[a[1]].plain2d; } break;
+        case 28: case 29: if (n >= 3 && VKRS_OK(a[0]) && VKRS_OK(a[1])) id[a[0]].dim1 = id[a[1]].dim1; break;
+        case 32: if (n >= 4 && VKRS_OK(a[0]) && VKRS_OK(a[2])) { id[a[0]].dim1 = id[a[2]].dim1; id[a[0]].plain2d = id[a[2]].plain2d; } break;
         case 54: cur_fn = n >= 3 ? a[1] : 0; cur_pidx = 0; break;                                                                                             // OpFunction
         case 55: if (cur_fn && n >= 3 && VKRS_OK(a[1]) && cur_pidx < 32) { id[a[1]].param1 = (uint8_t)(cur_pidx + 1); id[a[1]].param_add = 0; cur_pidx++; } break;   // OpFunctionParameter
         case 56: cur_fn = 0; cur_pidx = 0; break;                                                                                                             // OpFunctionEnd
@@ -153,8 +154,9 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
         if (!n || p + n > nw) break;
         switch (op) {
         case 59: case 61: case 83: case 86: case 100:                                                                                                         // OpVariable, OpLoad, OpCopyObject, OpSampledImage, OpImage
-            if (n >= 3 && VKRS_OK(a[0]) && VKRS_OK(a[1])) id[a[1]].dim1 = id[a[0]].dim1;
+            if (n >= 3 && VKRS_OK(a[0]) && VKRS_OK(a[1])) { id[a[1]].dim1 = id[a[0]].dim1; id[a[1]].plain2d = id[a[0]].plain2d; }
             if (n >= 3 && VKRS_OK(a[1])) id[a[1]].src = op == 59 ? a[1] + 1 : n >= 4 && VKRS_OK(a[2]) ? id[a[2]].src : 0;
+            if (op == 59 && n >= 5 && VKRS_OK(a[1]) && VKRS_OK(a[3]) && id[a[3]].isc) { id[a[1]].cv = id[a[3]].cv; id[a[1]].isc = 1; }
             if (op != 59 && n >= 4 && VKRS_OK(a[1]) && VKRS_OK(a[2])) {
                 id[a[1]].slot = vkrs_slot_merge(id[a[1]].slot, id[a[2]].slot);
                 if (id[a[2]].qbind) id[a[1]].qbind = id[a[2]].qbind;
@@ -169,7 +171,7 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
             }
             break;
         case 65: case 66:                                                                                                                                     // OpAccessChain, OpInBoundsAccessChain
-            if (n >= 4 && VKRS_OK(a[0]) && VKRS_OK(a[1])) id[a[1]].dim1 = id[a[0]].dim1;
+            if (n >= 4 && VKRS_OK(a[0]) && VKRS_OK(a[1])) { id[a[1]].dim1 = id[a[0]].dim1; id[a[1]].plain2d = id[a[0]].plain2d; }
             if (n >= 4 && VKRS_OK(a[1]) && VKRS_OK(a[2])) id[a[1]].src = id[a[2]].src;
             if (n >= 6 && VKRS_OK(a[1]) && VKRS_OK(a[2]) && VKRS_OK(a[3]) && VKRS_OK(a[4]) &&
                 id[a[2]].hasb && id[a[2]].bind == binding && id[a[2]].set1 <= 1 &&
@@ -217,7 +219,7 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
             break;
         case 95: case 98: case 103: case 104:                                                                                                                 // OpImageFetch, OpImageRead, OpImageQuerySizeLod, OpImageQuerySize
             if (n >= 4 && VKRS_OK(a[2]) && id[a[2]].dim1 >= 2 && id[a[2]].dim1 <= 5) out |= VKRS_SPV_PIXEL;
-            if (fb && op != 98 && n >= 4 && VKRS_OK(a[2]) && id[a[2]].dim1 == 2) {
+            if (fb && op != 98 && n >= 4 && VKRS_OK(a[2]) && id[a[2]].plain2d) {
                 uint32_t v = id[a[2]].src;
                 if (!v || !VKRS_OK(v - 1) || !id[v - 1].hasb || id[v - 1].set1 > 1) fb->all = 1;
                 else {
