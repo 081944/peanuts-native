@@ -67,6 +67,7 @@ static int rs_can_locked(vka_img *im) {
     if (im->mode != ST_ZERO || im->from_mem || im->track || im->vtrack || im->wt || im->is_video || im->rs || im->vpool || im->soft || im->base) no = 1;   // not GPU content alone
     else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels > max_lv || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // PEANUTS: allow mipmapped 2D GPU-only targets (e.g. Hi-Z depth pyramids) whose mip count fits scaled size
     else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;   // PEANUTS: NVN_TEXTURE_FLAGS_IMAGE is set on all RTs by nn::gfx even with 0 storage writes; RS_WHY_STORAGE scales down on actual storage binding
+    else if (vka_rs_q < VKRS_ONE && (d->flags & NVN_TEXTURE_FLAGS_DISPLAY)) no = 1;                      // PEANUTS: keep swapchain/UI display targets at 1x when downscaling so HUD and text stay sharp at native resolution while 3D stays scaled
     else if (!pot && d->width == d->height && !(d->width & (d->width - 1))) no = 1;                      // a power-of-two square
     else if (sw_ > lim || sh_ > lim) no = 1;
     else if (im->f.kind <= 2 && !rs_blit_ok(im->f.vk)) no = 1;                                           // a colour format without blits: no scaled copy into or out of it (an integer one blits nearest, #703)   // PEANUTS: #734
