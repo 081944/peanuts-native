@@ -57,6 +57,7 @@ No `patches.py`, no `dm/tools/sdk_patches.py` cut for its `sdk` build (`204eaef8
 - **Why Bowser's Fury is at 60:** on hardware it runs 60 docked and 30 in handheld, and the host reports the console operation mode by default (`op_mode console`, `hle_oe.c`), so the game takes its docked path. No mod, rewriter cut or frame-limit row was needed; `op_mode handheld` (or `DM_OPMODE=0`) would select its 30 fps path instead.
 - `[RED]` seen: two pixel shaders of `RenderMaterial.bfsha` (`157c5e4b80ca4e5b` var 44, `f4dcb095fbb45a1a` var 112) sample texture 35 and log `no view of shape 0x1: it reads as unbound`. The opening's picture is otherwise right; open below.
 - Memory footprint measured: 594 MiB in the menus, about 1.5 GiB in Bowser's Fury, well inside the 4 GB partition; the heap layout itself is still "until measured".
+- **The 1.2.2 pack:** the retail 1.2.2 update (NSP, v262144) was then merged with the XCI's base into a new `.nup` (3,095,126,117 bytes; base + `updates/65536` + `updates/262144`). Its `main` build ID `635fe25c7cb69847` is the profile's 1.2.2 row (the `sdk` is the one 1.1.0 also has), so no row was added. The pack was rebuilt from it (`version 262144`, RomFS `updates/262144/romfs`) and reused the same shader library: the profile's inputs did not change. On the Thor it boots through the title screen and the character select (`L+R` joins) with the right picture and no `[RED]`; gameplay was not run (the user asked to skip it), so the Bowser's Fury measurements above remain the 1.1.0 run's.
 
 ## Found on this game
 
@@ -75,6 +76,6 @@ General host changes first needed here; each applies to every game:
 - The fur fin geometry shader (`RenderFinFur`) does not build.
 - `game.tsv` still says "In bring-up" and its memory values "until measured" (the Android run measured footprints only, above).
 - The `no view of shape 0x1` texture (ID 35) in the two `RenderMaterial` pixel shaders: whether some effect is missing on Vulkan is unknown.
-- The Android pack is 1.1.0; 1.2.2 has not been run through this profile there, and Bowser's Fury was played only through its opening (no Fury fight, no Plessie ride).
+- The Android pack now carries 1.2.2, but it was only taken to the title and character select there; 3D World gameplay and Bowser's Fury on 1.2.2 are unrun, and Bowser's Fury was played only through its opening on 1.1.0 (no Fury fight, no Plessie ride).
 
 - <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [56 observed RomFS files](shader_files.tsv) out of 3,728 on 1.2.2. A full split took 4.5 s and the targeted one 2.1 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.
