@@ -1,0 +1,39 @@
+# Game profile of Bomb Rush Cyberfunk (Switch, base 1.0.0 + update 1.0.20515 = v327680, add-on Base & Jay).
+# Format: see dm/games/README.md
+# SDK 15.3.2 (NintendoSDK_NVN 15.3.2); Unity 2021.3.20f1, IL2CPP, FMOD. Modules main (IL2CPP), subsdk0 (NintendoSDK_movie) and sdk.
+# The shaders are Unity Shader objects in UnityFS bundles under Data/ (unityfs.py): 64,082 (compute 91, geometry 3, pixel 31,996, vertex 31,992), 31,992 variation pairs.
+# The pack carries the Chinese fan translation as data: its English.fods, resources.assets and Data/StreamingAssets/Assets/stable_fonts replace
+# the game's own, so the game runs in English (the patched language file holds the Chinese text).
+
+# ---- Identity ----
+title_id	0100317014B7C000
+program_id	0100317014B7C000
+
+# ---- App ----
+name	Bomb Rush Cyberfunk
+ipa	BombRushCyberfunk.ipa
+app_category	public.app-category.action-games
+
+# ---- Versions ----
+build	v327680	1.0.20515	main=63deb63518daa8538eb7c1e783fdac60	subsdk0=368f01d5cb42f06cd125dc739d036719	sdk=8618895246b420329b77746b960a66ab
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Data/StreamingAssets/Assets/music
+zip_store	.assets:.dat:.fods:.resource:.ress
+
+# ---- Memory ----
+# the NPDM declares 16 MB of system resource (virtual address memory) and main sets a heap: a 5 GB block with a large alias region; the heap check sizes the heap region from the heap the game asks for
+mem_reserve	0x140000000
+mem_alias	0x118000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	64,082 shaders, UnityFS Shader objects under Data/ (Unity 2021.3.20f1)

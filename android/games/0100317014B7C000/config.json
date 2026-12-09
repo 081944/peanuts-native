@@ -1,0 +1,9 @@
+{
+  "slug": "brcf",
+  "label": "Bomb Rush Cyberfunk",
+  "icon": "ic_brcf",
+  "game": "/sdcard/Games/BombRushCyberfunk/BombRushCyberfunk.nup",
+  "pack": "/sdcard/Games/BombRushCyberfunk/android-pack",
+  "save": "/sdcard/Games/BombRushCyberfunk/save",
+  "pack_engine": "fake"
+}

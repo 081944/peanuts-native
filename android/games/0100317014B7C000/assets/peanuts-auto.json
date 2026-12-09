@@ -1,0 +1,10 @@
+{
+  "title_id": "0100317014B7C000",
+  "language": "en-US",
+  "game": "/sdcard/Games/BombRushCyberfunk/BombRushCyberfunk.nup",
+  "pack": "/sdcard/Games/BombRushCyberfunk/android-pack",
+  "save": "/sdcard/Games/BombRushCyberfunk/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
