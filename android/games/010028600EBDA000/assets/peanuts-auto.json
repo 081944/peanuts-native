@@ -1,0 +1,10 @@
+{
+  "title_id": "010028600EBDA000",
+  "language": "en-US",
+  "game": "/sdcard/Games/Mario3DWorld/Mario3DWorld.nup",
+  "pack": "/sdcard/Games/Mario3DWorld/android-pack",
+  "save": "/sdcard/Games/Mario3DWorld/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

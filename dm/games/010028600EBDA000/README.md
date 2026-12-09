@@ -48,6 +48,16 @@ No `patches.py`, no `dm/tools/sdk_patches.py` cut for its `sdk` build (`204eaef8
 - Into World 1-1 on a fresh save: `DM_KEYS=6:A,10:A,14:L+R~0.5,17:A*3/2,24:Plus*6/3,45:A*6/3,66:LUp~1,70:A,74:LRight~1,78:A,82:LLeft~1,86:A` (World 1-1 by frame ~6000).
 - On the Mac, 3D World reaches World 1-1 and Bowser's Fury its open world (`game.tsv`).
 
+## Android (AYN Thor, dedicated APK, 2026-12-09)
+
+- **The pack came from an XCI whose update is 1.1.0** (v65536, `main` `891687f0…`), not the 1.2.2 its tables were made on, so `game.tsv` has a `build` row for it. A full split of the 1.1.0 RomFS finds 11,167 keys: the profile's 11,080 and 87 from `/DebugData/DebugShader.szs/DebugShader.bfsha` (75 vertex, 12 pixel), which the 1.2.2 data does not carry. The pack's library keeps the profile's 11,080 (11,080 ok: 25 compute, 1 geometry, 6,545 pixel, 4,509 vertex), so a retail scene never asks for the debug ones.
+- `.nup` 3,083,227,604 bytes (base 1.0.0 + update 1.1.0; no DLC). Android pack 114.6 MiB; `main` and `sdk` rewritten (no `subsdk0`).
+- Boot: title → character select (`L+R~0.5` joins) → the 3D World hub; holding the right stick right for a second switches to Bowser's Fury, then `A`. Menus run 60.0 fps (12 draws a frame). The launcher's first start reported the missing save folder; its default save is `<game>/010028600EBDA000-work/save` (`GameData.bin` was written after the Bowser's Fury load).
+- Bowser's Fury's open world ran at **60.0 fps**, 0 dropped frames in its 300-frame windows (one window 59.2 fps, 1 dropped): present interval 1, GPU busy p50/p90 7.2/14.4 ms, footprint about 1.5 GiB at 1080p. The 3D World menus are 60 too.
+- **Why Bowser's Fury is at 60:** on hardware it runs 60 docked and 30 in handheld, and the host reports the console operation mode by default (`op_mode console`, `hle_oe.c`), so the game takes its docked path. No mod, rewriter cut or frame-limit row was needed; `op_mode handheld` (or `DM_OPMODE=0`) would select its 30 fps path instead.
+- `[RED]` seen: two pixel shaders of `RenderMaterial.bfsha` (`157c5e4b80ca4e5b` var 44, `f4dcb095fbb45a1a` var 112) sample texture 35 and log `no view of shape 0x1: it reads as unbound`. The opening's picture is otherwise right; open below.
+- Memory footprint measured: 594 MiB in the menus, about 1.5 GiB in Bowser's Fury, well inside the 4 GB partition; the heap layout itself is still "until measured".
+
 ## Found on this game
 
 General host changes first needed here; each applies to every game:
@@ -63,6 +73,8 @@ General host changes first needed here; each applies to every game:
 - The magenta-block fix: 04 says it waits for a device run; the README lists the game as tested and playable on the iPhone.
 - The scaled copy when leaving the title: 04's 3D World section says it is skipped, its Link's Awakening section says `copy_t2t_draw` covers it.
 - The fur fin geometry shader (`RenderFinFur`) does not build.
-- `game.tsv` still says "In bring-up" and its memory values "until measured".
+- `game.tsv` still says "In bring-up" and its memory values "until measured" (the Android run measured footprints only, above).
+- The `no view of shape 0x1` texture (ID 35) in the two `RenderMaterial` pixel shaders: whether some effect is missing on Vulkan is unknown.
+- The Android pack is 1.1.0; 1.2.2 has not been run through this profile there, and Bowser's Fury was played only through its opening (no Fury fight, no Plessie ride).
 
 - <!-- PEANUTS --> The [targeted shader split](../../../android/SHADERS.md#targeted-split) uses [56 observed RomFS files](shader_files.tsv) out of 3,728 on 1.2.2. A full split took 4.5 s and the targeted one 2.1 s on a PC; the targeted tables match the full scan's and the profile's byte for byte.

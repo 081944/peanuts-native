@@ -1,0 +1,9 @@
+{
+  "slug": "sm3dw",
+  "label": "Super Mario 3D World + Bowser's Fury",
+  "icon": "ic_sm3dw",
+  "game": "/sdcard/Games/Mario3DWorld/Mario3DWorld.nup",
+  "pack": "/sdcard/Games/Mario3DWorld/android-pack",
+  "save": "/sdcard/Games/Mario3DWorld/save",
+  "pack_engine": "fake"
+}
