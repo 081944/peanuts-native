@@ -3,6 +3,8 @@
 #ifndef VKA_GLATTR_H
 #define VKA_GLATTR_H
 #include <stdint.h>
+#include <stdlib.h>   // PEANUTS: malloc / free (vkg_sanitize_glsl)
+#include <stdio.h>    // PEANUTS: snprintf (vkg_sanitize_glsl)
 #include <string.h>   // PEANUTS: strcmp (the wide-name tables below)
 
 #define VKG_NONE 0x3038
@@ -69,5 +71,177 @@ static const char *const vkg_wide_refused[] = {
 static inline int vkg_name_in(const char *const *list, size_t n, const char *name) { for (size_t i = 0; i < n; i++) if (!strcmp(list[i], name)) return 1; return 0; }
 static inline int vkg_wide_is_wrapped(const char *name) { return vkg_name_in(vkg_wide_wrapped, sizeof vkg_wide_wrapped / sizeof *vkg_wide_wrapped, name); }
 static inline int vkg_wide_is_refused(const char *name) { return vkg_name_in(vkg_wide_refused, sizeof vkg_wide_refused / sizeof *vkg_wide_refused, name); }
+
+// PEANUTS begin: OpenGL ES GLSL source adaptation for titles cooked for the console's NVIDIA OpenGL driver.
+//   1. #extension GL_NV_*: NVIDIA's Tegra GL driver exposes GL_NV_gpu_shader5, so Switch shaders commonly write
+//      `#extension GL_NV_gpu_shader5 : require` (or `: enable`). On non-NVIDIA OpenGL ES drivers (Adreno, Mali, Turnip)
+//      a `: require` on an absent vendor extension fails compilation. When the host driver does not list that GL_NV_*
+//      extension: GL_NV_gpu_shader5 becomes `#extension GL_EXT_gpu_shader5 : enable` if the driver has GL_EXT_gpu_shader5,
+//      and any other unsupported `#extension GL_NV_* : require` line is commented out (preserving line numbers).
+//   2. Legacy `gl_FragData[N]` in `#version 3xx es` fragment shaders: NVIDIA's driver tolerates `gl_FragData[N]` under
+//      GLSL ES 3.00 alongside an unused `out vec4 out_FragColor;` (e.g. Cg-generated MRT shaders), while strict ES 3.00
+//      rejects it. Rewrite `gl_FragData` to a `layout(location = 0) out vec4 _vkg_fd[count];` array and drop an unused
+//      `out [precision] vec4 out_FragColor;` declaration when present.
+// Returns NULL when the source needs no change (zero allocation on the common path), or a malloc'd NUL-terminated string.
+static inline int vkg_is_ident(unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
+static inline int vkg_has_word(const char *list, const char *w, size_t n) {
+    if (!list || !n) return 0;
+    for (const char *p = list; *p; ) {
+        while (*p == ' ') p++;
+        const char *e = p; while (*e && *e != ' ') e++;
+        if ((size_t)(e - p) == n && !memcmp(p, w, n)) return 1;
+        p = e;
+    }
+    return 0;
+}
+static inline char *vkg_sanitize_glsl(int count, const char *const *src, const int *len, const char *driver_exts) {
+    if (count <= 0 || !src) return NULL;
+    size_t total = 0; int interesting = 0;
+    for (int i = 0; i < count; i++) {
+        if (!src[i]) continue;
+        size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(src[i]);
+        total += l;
+    }
+    if (!total) return NULL;
+    char *joined = (char *)malloc(total + 1);
+    if (!joined) return NULL;
+    size_t pos = 0;
+    for (int i = 0; i < count; i++) {
+        if (!src[i]) continue;
+        size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(src[i]);
+        memcpy(joined + pos, src[i], l);
+        pos += l;
+    }
+    joined[pos] = 0;
+    if (strstr(joined, "GL_NV_") || strstr(joined, "gl_FragData")) interesting = 1;
+    if (!interesting) { free(joined); return NULL; }
+
+    int has_ext_gs5 = vkg_has_word(driver_exts, "GL_EXT_gpu_shader5", 18);
+    // Check whether `#version 3.. es` uses legacy `gl_FragData[k]`
+    int need_fd = 0, fd_count = 0;
+    const char *ver = strstr(joined, "#version 3");
+    if (ver) {
+        const char *p = joined;
+        while ((p = strstr(p, "gl_FragData")) != NULL) {
+            int pre_ok = (p == joined) || !vkg_is_ident((unsigned char)p[-1]);
+            const char *q = p + 11;
+            if (pre_ok && !vkg_is_ident((unsigned char)*q)) {
+                while (*q == ' ' || *q == '\t') q++;
+                if (*q == '[') {
+                    q++; while (*q == ' ' || *q == '\t') q++;
+                    int idx = 0, any = 0;
+                    while (*q >= '0' && *q <= '9') { idx = idx * 10 + (*q - '0'); q++; any = 1; }
+                    if (any && idx >= 0 && idx < 8) { if (idx + 1 > fd_count) fd_count = idx + 1; need_fd = 1; }
+                }
+            }
+            p += 11;
+        }
+    }
+    // Check if `out_FragColor` appears only as a single unused declaration when rewriting gl_FragData
+    const char *unused_ofc_start = NULL, *unused_ofc_end = NULL;
+    if (need_fd) {
+        int ofc_refs = 0; const char *first_ofc = NULL;
+        for (const char *p = joined; (p = strstr(p, "out_FragColor")) != NULL; p += 13) {
+            int pre_ok = (p == joined) || !vkg_is_ident((unsigned char)p[-1]);
+            int post_ok = !vkg_is_ident((unsigned char)p[13]);
+            if (pre_ok && post_ok) { ofc_refs++; if (!first_ofc) first_ofc = p; }
+        }
+        if (ofc_refs == 1 && first_ofc) {
+            // Walk back to `out ` on the same statement (bounded by `;` or `\n`)
+            const char *st = first_ofc;
+            while (st > joined && st[-1] != '\n' && st[-1] != ';') st--;
+            while (st < first_ofc && (*st == ' ' || *st == '\t')) st++;
+            const char *en = first_ofc + 13;
+            while (*en == ' ' || *en == '\t') en++;
+            if (!strncmp(st, "out ", 4) && *en == ';') { unused_ofc_start = st; unused_ofc_end = en + 1; }
+        }
+    }
+
+    // Build output in one pass over lines + gl_FragData replacement
+    size_t cap = total + 256;
+    char *out = (char *)malloc(cap);
+    if (!out) { free(joined); return NULL; }
+    size_t olen = 0;
+    int changed = 0, fd_declared = 0;
+    char fd_decl[64];
+    snprintf(fd_decl, sizeof fd_decl, "layout(location=0) out vec4 _vkg_fd[%d];", fd_count);
+
+    #define VKG_ENSURE(extra) do { if (olen + (extra) + 1 > cap) { size_t nc = (cap + (extra) + 256) * 2; char *nb = (char *)realloc(out, nc); if (!nb) { free(out); free(joined); return NULL; } out = nb; cap = nc; } } while (0)
+    #define VKG_APPEND(ptr, nbytes) do { size_t nb_ = (nbytes); VKG_ENSURE(nb_); memcpy(out + olen, (ptr), nb_); olen += nb_; } while (0)
+
+    const char *p = joined;
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        const char *line_end = nl ? nl + 1 : p + strlen(p);
+        size_t line_len = (size_t)(line_end - p);
+        // 1. Check for `#extension GL_NV_... : <behavior>`
+        const char *s = p;
+        while (s < line_end && (*s == ' ' || *s == '\t')) s++;
+        if ((size_t)(line_end - s) > 10 && !strncmp(s, "#extension", 10) && (s[10] == ' ' || s[10] == '\t')) {
+            const char *n0 = s + 10; while (n0 < line_end && (*n0 == ' ' || *n0 == '\t')) n0++;
+            const char *n1 = n0; while (n1 < line_end && vkg_is_ident((unsigned char)*n1)) n1++;
+            size_t nlen = (size_t)(n1 - n0);
+            const char *col = n1; while (col < line_end && (*col == ' ' || *col == '\t')) col++;
+            if (nlen > 6 && !strncmp(n0, "GL_NV_", 6) && col < line_end && *col == ':') {
+                const char *b0 = col + 1; while (b0 < line_end && (*b0 == ' ' || *b0 == '\t')) b0++;
+                const char *b1 = b0; while (b1 < line_end && vkg_is_ident((unsigned char)*b1)) b1++;
+                size_t blen = (size_t)(b1 - b0);
+                int is_req = blen == 7 && !memcmp(b0, "require", 7);
+                int is_ena = blen == 6 && !memcmp(b0, "enable", 6);
+                int supported = vkg_has_word(driver_exts, n0, nlen);
+                if (!supported && (is_req || is_ena)) {
+                    if (nlen == 17 && !memcmp(n0, "GL_NV_gpu_shader5", 17) && has_ext_gs5) {
+                        const char *rep = "#extension GL_EXT_gpu_shader5 : enable";
+                        VKG_APPEND(rep, strlen(rep));
+                        if (nl) VKG_APPEND("\n", 1);
+                        changed = 1; p = line_end; continue;
+                    } else if (is_req) {
+                        VKG_APPEND("// ", 3);
+                        VKG_APPEND(p, line_len);
+                        changed = 1; p = line_end; continue;
+                    }
+                }
+            }
+        }
+        // 2. If rewriting gl_FragData, emit declaration after header directives if no unused out_FragColor was replaced
+        if (need_fd && !fd_declared && !unused_ofc_start) {
+            int is_hdr = (*s == '#') || ((size_t)(line_end - s) >= 9 && !strncmp(s, "precision", 9));
+            if (!is_hdr && s < line_end && *s != '\n' && *s != '\r' && !(s[0] == '/' && s[1] == '/')) {
+                VKG_APPEND(fd_decl, strlen(fd_decl));
+                VKG_APPEND("\n", 1);
+                fd_declared = 1; changed = 1;
+            }
+        }
+        // 3. Emit the line, replacing unused `out_FragColor` decl and `gl_FragData` occurrences
+        if (!need_fd) {
+            VKG_APPEND(p, line_len);
+        } else {
+            const char *cur = p;
+            while (cur < line_end) {
+                if (unused_ofc_start && cur == unused_ofc_start) {
+                    VKG_APPEND(fd_decl, strlen(fd_decl));
+                    cur = unused_ofc_end; fd_declared = 1; changed = 1; continue;
+                }
+                if ((size_t)(line_end - cur) >= 11 && !memcmp(cur, "gl_FragData", 11)) {
+                    int pre_ok = (cur == joined) || !vkg_is_ident((unsigned char)cur[-1]);
+                    int post_ok = (cur + 11 == line_end) || !vkg_is_ident((unsigned char)cur[11]);
+                    if (pre_ok && post_ok) {
+                        VKG_APPEND("_vkg_fd", 7);
+                        cur += 11; changed = 1; continue;
+                    }
+                }
+                VKG_APPEND(cur, 1);
+                cur++;
+            }
+        }
+        p = line_end;
+    }
+    #undef VKG_APPEND
+    #undef VKG_ENSURE
+    out[olen] = 0;
+    free(joined);
+    if (!changed) { free(out); return NULL; }
+    return out;
+}
 // PEANUTS end
 #endif
