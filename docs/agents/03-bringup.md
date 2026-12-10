@@ -12,6 +12,10 @@ $W/run/boot.sh <log name> [seconds] [VAR=value ...]
 
 This is the Mac loop, the fastest for a new title. On Android the same host runs in the test app: pack with `scripts/pack_android.py`, start the game with adb and read the log by stage ([android/TESTING.md, What the log says at each stage](../../android/TESTING.md#what-the-log-says-at-each-stage)); the markers below are the same.
 
+## The user's build is not the profile's
+
+Before packing or rewriting anything, check the dump's title ID, update version and every module's NSO build ID (at 0x40 of each NSO) against the game's `build` rows in `dm/games/<id>/game.tsv`. If the user's build is not one the profile registers or was not brought up on, **stop and report**: which build the dump has, which build(s) the profile has, and what differs (shaders, cuts, keys). The user decides between an update, a derived profile or registering the build; never pack, derive a profile, or change the profile's version on your own initiative.
+
 ## Reading the log
 
 | Marker | Meaning |
