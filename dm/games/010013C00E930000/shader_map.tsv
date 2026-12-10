@@ -1,5 +1,6 @@
 # kind: evidence  Hollow Knight: Silksong shaders (provisional profile) (Unity Shader / GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; this game has no PC version to pair with
+# PEANUTS: the union of 1.0.30000 (v655360, the profile's own rows) and update 458752 (v458752): its 200 shaders 1.0.30000 lacks are appended below with the sources the v458752 split writes; shader_optional.tsv names the keys each version lacks (README.md, "Another build")
 package	index	stage	dm_ctl_sha16	source
 vs_data.bin	0	vertex	926598b3cad4951e	/Data/Resources/unity default resources#GUI/Text Shader#var19.3
 ps_data.bin	0	pixel	976573ddf47b65ba	/Data/Resources/unity default resources#GUI/Text Shader#var19.3
@@ -2439,7 +2440,207 @@ vs_data.bin	1183	vertex	29d7ab0c91847366	/Data/resources.assets#TextMeshPro/Mobi
 ps_data.bin	1184	pixel	83d7978f3ded19b3	/Data/resources.assets#TextMeshPro/Sprite#var19.1
 vs_data.bin	1184	vertex	cfa54be64cd96516	/Data/resources.assets#TextMeshPro/Sprite#var19.1
 ps_data.bin	1185	pixel	63e797b2ed765303	/Data/resources.assets#TextMeshPro/Sprite#var19.2
+ps_data.bin	1186	pixel	ccd3c664741dbb9c	/Data/StreamingAssets/aa/Switch/materials_assets_shared.bundle:CAB-da509b36c85b4b85fb18500ca8d550f9#Sprites/Default Mix Channels#var19.2
+ps_data.bin	1187	pixel	bd87e48757cbacd8	/Data/StreamingAssets/aa/Switch/materials_assets_shared.bundle:CAB-da509b36c85b4b85fb18500ca8d550f9#Sprites/Default Mix Channels#var19.3
+ps_data.bin	1188	pixel	c00eb675d04d6d80	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.10
+ps_data.bin	1189	pixel	1f3037df4c011d7e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.11
+ps_data.bin	1190	pixel	60dbf774a204cec9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.12
+ps_data.bin	1191	pixel	1e9b53d8a9beb4e5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.13
+ps_data.bin	1192	pixel	d54174a3dbc0912d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.14
+ps_data.bin	1193	pixel	a84d28ecb5c7edf7	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.15
+ps_data.bin	1194	pixel	34cbd113242574a5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.8
+ps_data.bin	1195	pixel	cdb613f3fc63b4e9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.9
+ps_data.bin	1196	pixel	8c4ec2045011a38c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Cherry-Default#var19.2
+ps_data.bin	1197	pixel	b1c0f1a3f25c4a6f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Cherry-Default#var19.3
+ps_data.bin	1198	pixel	da26c5866372ac78	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.2
+ps_data.bin	1199	pixel	3169c05dc83ac8b8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.3
+ps_data.bin	1200	pixel	a78397c4eb1bcbc2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.4
+ps_data.bin	1201	pixel	e5b2b3fca1f34ad6	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.5
+ps_data.bin	1202	pixel	f0fd520247e2b5ce	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.48
+ps_data.bin	1203	pixel	9d89ec229bbb17d8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.49
+ps_data.bin	1204	pixel	19b158e9a1c4d733	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.50
+ps_data.bin	1205	pixel	8f907821c8831d0e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.51
+ps_data.bin	1206	pixel	13710235b9456516	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.52
+ps_data.bin	1207	pixel	851b719fc30f541c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.53
+ps_data.bin	1208	pixel	f92b18e08936553c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.54
+ps_data.bin	1209	pixel	74b6744009e8e556	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.55
+ps_data.bin	1210	pixel	47078da34c28aecf	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.56
+ps_data.bin	1211	pixel	bd7e81f205a4d2c8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.57
+ps_data.bin	1212	pixel	d31c26fabf48f295	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.58
+ps_data.bin	1213	pixel	2fa5faa4b6418cb9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.59
+ps_data.bin	1214	pixel	258eeb6ef6d317c8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.60
+ps_data.bin	1215	pixel	f497b5d089cf9b36	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.61
+ps_data.bin	1216	pixel	9f75aa85a7d05054	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.62
+ps_data.bin	1217	pixel	ef1d1e0f2eaefa16	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.63
+ps_data.bin	1218	pixel	234f83adf55f182a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.64
+ps_data.bin	1219	pixel	8cdc21e95675db49	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.65
+ps_data.bin	1220	pixel	4498733e8e888c67	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.66
+ps_data.bin	1221	pixel	e66594e08ea6c4b5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.67
+ps_data.bin	1222	pixel	e1a277cd1ce3abc7	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.68
+ps_data.bin	1223	pixel	b6162c4c509c9fa5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.69
+ps_data.bin	1224	pixel	24ddadb062c83a1f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.70
+ps_data.bin	1225	pixel	1a1417309d03ebc9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.71
+ps_data.bin	1226	pixel	c8144cf4b665b047	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.72
+ps_data.bin	1227	pixel	2e0c99a1f8e05970	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.73
+ps_data.bin	1228	pixel	a07cff61b79b5a30	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.74
+ps_data.bin	1229	pixel	61cfe287b450f828	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.75
+ps_data.bin	1230	pixel	22c2141191616000	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.76
+ps_data.bin	1231	pixel	89bc52f983333d22	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.77
+ps_data.bin	1232	pixel	ea81276630ec2dcd	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.78
+ps_data.bin	1233	pixel	b49dfae0a75fde5b	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.79
+ps_data.bin	1234	pixel	082930ff6247ef26	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.80
+ps_data.bin	1235	pixel	b48e84a2a516b296	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.81
+ps_data.bin	1236	pixel	318b7d9adeea02c8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.82
+ps_data.bin	1237	pixel	d696befd965b70c6	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.83
+ps_data.bin	1238	pixel	329250e21416d818	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.84
+ps_data.bin	1239	pixel	ac8e8725150e35cc	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.85
+ps_data.bin	1240	pixel	52d5c2e955f1e4e9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.86
+ps_data.bin	1241	pixel	7ffb0b47a5c8710e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.87
+ps_data.bin	1242	pixel	36ef5e4d29f12abc	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.88
+ps_data.bin	1243	pixel	9497d57ac1ed271c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.89
+ps_data.bin	1244	pixel	137fcdf3bf76ee6d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.90
+ps_data.bin	1245	pixel	7374eff2836396ce	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.91
+ps_data.bin	1246	pixel	0982f149a9faa489	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.92
+ps_data.bin	1247	pixel	6270000f2c928107	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.93
+ps_data.bin	1248	pixel	5e9b24ff05daa5af	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.94
+ps_data.bin	1249	pixel	86a77b1582c2932e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.95
+ps_data.bin	1250	pixel	3f324cb7586c7e58	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.2
+ps_data.bin	1251	pixel	dd44547277757136	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.2
+ps_data.bin	1252	pixel	40e668d461ba5001	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.3
+ps_data.bin	1253	pixel	8022e6db3d85c09d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.3
+ps_data.bin	1254	pixel	18804bff0caafbb7	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.10
+ps_data.bin	1255	pixel	8c9a4c991fc068bd	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.11
+ps_data.bin	1256	pixel	fb589f705fb10b57	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.6
+ps_data.bin	1257	pixel	81daace4138d6cf2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.7
+ps_data.bin	1258	pixel	16efc21ed8dd7f79	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.8
+ps_data.bin	1259	pixel	d139cf2ea09e2668	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.9
+ps_data.bin	1260	pixel	7f96ffc930134645	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.2
+ps_data.bin	1261	pixel	622b2c4228b0445b	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.3
+ps_data.bin	1262	pixel	3b50f5ed66b58278	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.4
+ps_data.bin	1263	pixel	787a7af3a1f1b5a9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.5
+ps_data.bin	1264	pixel	162082531bb7d09a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.10
+ps_data.bin	1265	pixel	6dd1355c77e0801e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.11
+ps_data.bin	1266	pixel	a2910736b0a7a037	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.12
+ps_data.bin	1267	pixel	83eacb4aa3a20236	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.13
+ps_data.bin	1268	pixel	e207428573074426	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.14
+ps_data.bin	1269	pixel	659d8cce3e2b771a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.15
+ps_data.bin	1270	pixel	0aaaaf9ecec23a9b	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.16
+ps_data.bin	1271	pixel	f3b43314d3bdafdf	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.17
+ps_data.bin	1272	pixel	9b0bc874958f071d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.18
+ps_data.bin	1273	pixel	a28e0fa6698e4ce5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.19
+ps_data.bin	1274	pixel	200a2dc199c8ba1f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.20
+ps_data.bin	1275	pixel	56c7c2956a00e609	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.21
+ps_data.bin	1276	pixel	497fed420616da72	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.22
+ps_data.bin	1277	pixel	ff92eda8717117ba	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.23
+ps_data.bin	1278	pixel	8898057bd2d4e34b	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.24
+ps_data.bin	1279	pixel	5eb161f31f6f33d6	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.25
+ps_data.bin	1280	pixel	6d209cb47d833875	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.26
+ps_data.bin	1281	pixel	bb7e77f132cb4302	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.27
+ps_data.bin	1282	pixel	1d1ecdd02142405d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.8
+ps_data.bin	1283	pixel	ac6cc240df741599	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.9
+ps_data.bin	1284	pixel	bd1c911db9137b7a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#UI/BlendModes/LinearLight#var19.1
+ps_data.bin	1285	pixel	9bd31d726c3501c8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#UI/BlendModes/Screen#var19.1
 vs_data.bin	1185	vertex	6c44ef2e17161e08	/Data/resources.assets#TextMeshPro/Sprite#var19.2
+vs_data.bin	1186	vertex	7d310b79586f3686	/Data/StreamingAssets/aa/Switch/materials_assets_shared.bundle:CAB-da509b36c85b4b85fb18500ca8d550f9#Sprites/Default Mix Channels#var19.2
+vs_data.bin	1187	vertex	309d5bce3098f948	/Data/StreamingAssets/aa/Switch/materials_assets_shared.bundle:CAB-da509b36c85b4b85fb18500ca8d550f9#Sprites/Default Mix Channels#var19.3
+vs_data.bin	1188	vertex	8aa21db37af26488	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.10
+vs_data.bin	1189	vertex	4ffdad6ea672dcd2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.11
+vs_data.bin	1190	vertex	6eb0e1a08ffe2b78	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.12
+vs_data.bin	1191	vertex	f3bf2d5253adfa79	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.13
+vs_data.bin	1192	vertex	faff2be7e1ec5b39	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.14
+vs_data.bin	1193	vertex	579b65d3876c77af	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.15
+vs_data.bin	1194	vertex	22ad0a6b73c36b96	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.8
+vs_data.bin	1195	vertex	69f52d24f33d0615	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Custom/Tiled Scrolling Fog#var19.9
+vs_data.bin	1196	vertex	352501b073ead06f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Cherry-Default#var19.2
+vs_data.bin	1197	vertex	4687ec05c6f64924	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Cherry-Default#var19.3
+vs_data.bin	1198	vertex	e3009367f3731077	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.2
+vs_data.bin	1199	vertex	977a5a6f74f6997a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.3
+vs_data.bin	1200	vertex	fb5d6da9b7a81565	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.4
+vs_data.bin	1201	vertex	9c438cbef4b8a2a2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Darkness Sprite#var19.5
+vs_data.bin	1202	vertex	ff6b4890b72f77c2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.48
+vs_data.bin	1203	vertex	b4d1e62a3ec92960	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.49
+vs_data.bin	1204	vertex	54a8609dafa9876e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.50
+vs_data.bin	1205	vertex	b76e92fcf3451abe	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.51
+vs_data.bin	1206	vertex	538b1ad3e6373c66	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.52
+vs_data.bin	1207	vertex	80fceec0a15b954d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.53
+vs_data.bin	1208	vertex	26d7c3623e5c8590	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.54
+vs_data.bin	1209	vertex	07c40becb566d880	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.55
+vs_data.bin	1210	vertex	9ab169bb7b49be62	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.56
+vs_data.bin	1211	vertex	7a4aba06dd155552	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.57
+vs_data.bin	1212	vertex	70498cd5cf9d3a69	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.58
+vs_data.bin	1213	vertex	0c9e3ab70b2c3257	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.59
+vs_data.bin	1214	vertex	f9f8f7bca900754c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.60
+vs_data.bin	1215	vertex	edecccedacf58662	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.61
+vs_data.bin	1216	vertex	cac7131c80973b04	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.62
+vs_data.bin	1217	vertex	d3f085a1da4fa706	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.63
+vs_data.bin	1218	vertex	d392b2a449ada3a4	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.64
+vs_data.bin	1219	vertex	0bda36b7c2bee66e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.65
+vs_data.bin	1220	vertex	94e7a4b3a7447a4a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.66
+vs_data.bin	1221	vertex	ecb663b250b90457	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.67
+vs_data.bin	1222	vertex	ba217bd258e3a9bf	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.68
+vs_data.bin	1223	vertex	6be70ad113db9e3d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.69
+vs_data.bin	1224	vertex	a7fbd4285bb817b0	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.70
+vs_data.bin	1225	vertex	a3269e5f74844324	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.71
+vs_data.bin	1226	vertex	a3b3e4b84d78b1c1	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.72
+vs_data.bin	1227	vertex	f0b95ca36d4cf7f8	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.73
+vs_data.bin	1228	vertex	6165db38680c5d78	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.74
+vs_data.bin	1229	vertex	3a164758af69c373	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.75
+vs_data.bin	1230	vertex	b8e6cac283ece87d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.76
+vs_data.bin	1231	vertex	8b698b50c1790cd4	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.77
+vs_data.bin	1232	vertex	f603f1816369936e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.78
+vs_data.bin	1233	vertex	670918d9f66e37e2	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.79
+vs_data.bin	1234	vertex	222cfd469c29371a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.80
+vs_data.bin	1235	vertex	c0da4d22ccbb7f79	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.81
+vs_data.bin	1236	vertex	0a8ecd0fdf59e09d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.82
+vs_data.bin	1237	vertex	a7ce86a8d58b6133	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.83
+vs_data.bin	1238	vertex	df3fb4a23d6f7274	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.84
+vs_data.bin	1239	vertex	d226895b049108c5	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.85
+vs_data.bin	1240	vertex	8f8dd36acc4968c1	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.86
+vs_data.bin	1241	vertex	f245562716fdaeeb	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.87
+vs_data.bin	1242	vertex	23562ce5704a63ac	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.88
+vs_data.bin	1243	vertex	618e4cc42465a20d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.89
+vs_data.bin	1244	vertex	5acd9e2bee003512	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.90
+vs_data.bin	1245	vertex	971ee29913666017	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.91
+vs_data.bin	1246	vertex	509f017d9036c34f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.92
+vs_data.bin	1247	vertex	6295e0a974a2818e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.93
+vs_data.bin	1248	vertex	a4f503eae710573f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.94
+vs_data.bin	1249	vertex	fdf66f94ca3fc83b	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Lit#var19.95
+vs_data.bin	1250	vertex	2dea34c57e67a504	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.2
+vs_data.bin	1251	vertex	b83de8a3aa2787fb	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.2
+vs_data.bin	1252	vertex	bc746fd5e4512c54	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.3
+vs_data.bin	1253	vertex	d7434d7106a1d9d3	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Screen#var19.3
+vs_data.bin	1254	vertex	a52bd49523300e3e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.10
+vs_data.bin	1255	vertex	a2b0328572b32645	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.11
+vs_data.bin	1256	vertex	17a35e5385ef82c9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.6
+vs_data.bin	1257	vertex	00ec9c835c042c29	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.7
+vs_data.bin	1258	vertex	9840cd000ac8109f	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.8
+vs_data.bin	1259	vertex	f9a9c261cf44cf5a	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Shining#var19.9
+vs_data.bin	1260	vertex	620af84ff3cf3762	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.2
+vs_data.bin	1261	vertex	a7fbd1dc967b7e2d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.3
+vs_data.bin	1262	vertex	ee4838fe2fd699b4	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.4
+vs_data.bin	1263	vertex	e383d2f3ba1725a9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Masked#var19.5
+vs_data.bin	1264	vertex	eb13d764f5afa6c1	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.10
+vs_data.bin	1265	vertex	9d38a1fb08a709cb	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.11
+vs_data.bin	1266	vertex	b9218c103dad8155	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.12
+vs_data.bin	1267	vertex	7bb03c526a6743f9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.13
+vs_data.bin	1268	vertex	95f30282de97621e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.14
+vs_data.bin	1269	vertex	06989cd97c85b241	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.15
+vs_data.bin	1270	vertex	4c25fa6412d46fe9	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.16
+vs_data.bin	1271	vertex	2f3a1c42c9d93c61	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.17
+vs_data.bin	1272	vertex	59a0d92e73afdb5e	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.18
+vs_data.bin	1273	vertex	54327b261139d4da	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.19
+vs_data.bin	1274	vertex	3451d3e2dfc9210d	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.20
+vs_data.bin	1275	vertex	8b581e613dc212c1	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.21
+vs_data.bin	1276	vertex	1995d2a9481038fd	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.22
+vs_data.bin	1277	vertex	1413b69b50815634	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.23
+vs_data.bin	1278	vertex	d1dee28a518a9a64	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.24
+vs_data.bin	1279	vertex	90585d985dc0206c	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.25
+vs_data.bin	1280	vertex	720df82e72809b81	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.26
+vs_data.bin	1281	vertex	860c7200f456f0e3	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.27
+vs_data.bin	1282	vertex	cd8fca56ff2af1cf	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.8
+vs_data.bin	1283	vertex	ff2dbe627ac0d867	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#Sprites/Tiled Scrolling Masked#var19.9
+vs_data.bin	1284	vertex	d490ca8fa4d6e227	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#UI/BlendModes/LinearLight#var19.1
+vs_data.bin	1285	vertex	94ca8146f65f9819	/Data/StreamingAssets/aa/Switch/shaders_assets_all.bundle:CAB-97c196524e31277b3e0b7f35a6c7bbe0#UI/BlendModes/Screen#var19.1
 vs_main.bin	0	vertex	24e4cd391d993137	main#GLSLC@0x6b98858
 vs_main.bin	1	vertex	d19b47f9ea5c3cfe	main#GLSLC@0x6b99418
 ps_main.bin	0	pixel	17b082dfef30eba9	main#GLSLC@0x6b9a0d8

@@ -1,0 +1,9 @@
+{
+  "slug": "silksong",
+  "label": "Hollow Knight: Silksong",
+  "icon": "ic_silksong",
+  "game": "/sdcard/Games/Silksong/Silksong.nup",
+  "pack": "/sdcard/Games/Silksong/android-pack",
+  "save": "/sdcard/Games/Silksong/save",
+  "pack_engine": "fake"
+}

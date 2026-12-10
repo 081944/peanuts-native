@@ -1,0 +1,10 @@
+{
+  "title_id": "010013C00E930000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/Silksong/Silksong.nup",
+  "pack": "/sdcard/Games/Silksong/android-pack",
+  "save": "/sdcard/Games/Silksong/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
