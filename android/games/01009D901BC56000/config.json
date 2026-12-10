@@ -1,0 +1,9 @@
+{
+  "slug": "dkcrhd",
+  "label": "Donkey Kong Country Returns HD",
+  "icon": "ic_dkcrhd",
+  "game": "/sdcard/Games/DonkeyKongCountryReturnsHD/DonkeyKongCountryReturnsHD.nup",
+  "pack": "/sdcard/Games/DonkeyKongCountryReturnsHD/android-pack",
+  "save": "/sdcard/Games/DonkeyKongCountryReturnsHD/save",
+  "pack_engine": "fake"
+}

@@ -18,6 +18,14 @@ Plays on Android at the game's own 60 fps. The profile offers no frame-rate cap:
 - Memory: footprint 2,302 MiB at the start, 2,763 MiB at its peak (frame 35400), 2,724 MiB at the end.
 - The opening movie `GI.mp4` needs the H.264 low-latency fix for streams in decode order (its 1920×1080 Main profile stream has `pic_order_cnt_type` 2): without it the decoder keeps the last two pictures and the game waits on the last frame. The fix is its own pull request.
 
+## Dedicated Android APK (2026-12-10)
+
+- `.nup` 13,481,689,776 bytes from the base 1.0.0 and the 1.1.0 update (no DLC): the merged RomFS is 362 files, 12.56 GiB, and the files the update replaces are not stored twice. Build IDs match the row in `Builds` (`main` `991eccf3…`, `subsdk0` `8a72a4dc…`, `sdk` `60751516…`).
+- Android pack 248.3 MiB; the Vulkan library is 119.8 MB (395.5 MB of SPIR-V before compression), built from 19,314 stage shaders (9,596 vertex, 9,600 pixel, 117 compute, 1 geometry) with 9,602 pairs. 22,354 SPIR-V modules, all valid for `spirv-val`; no `[RED]` line in the pack log. `main`, `subsdk0` and `sdk` rewritten.
+- App `dev.nxnative.android.dkcrhd` (`android/games/01009D901BC56000`), language `zh-Hans` (the title screen and menus are Chinese), save `/sdcard/Games/DonkeyKongCountryReturnsHD/save`.
+- Boot: title (VER. 1.1.0, 请按 L + R) → update notice → save slot → mode → one player → the opening movie `GI.mp4` (decoded by the H.264 low-latency path) → 1-1 Jungle Hijinxs. Running and jumping work; 59–60 fps with 0 dropped frames in the 300-frame windows, footprint 2.0–2.5 GiB. The game wrote `dkhd_persistent` and `slot_0.dat` in the save folder.
+- The only `[RED]` lines are the expected `gfx: mtl_* not yet on Android` stubs of the Mac renderer's statistics.
+
 ## Tested on
 
 AYN Thor (Qualcomm QCS8550 / Snapdragon 8 Gen 2, Adreno 740, 16 GB, Android 13), PurpleVK public driver (Turnip, `26.3.0-devel`, `git-62ac221a33`, driver version `0x6802063`), the Peanuts test app at `00ebfe300df5` with the movie fix, on 2026-11-28. From an empty pipeline cache: the startup, the opening movie (skipped after a few seconds), the menus and two levels, about 12.7 minutes (47,100 frames). The log reports the main build `991eccf3339153e469f15936fac59c52` (1.1.0, `v65536`). Not run on Qualcomm's own driver.

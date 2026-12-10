@@ -1,0 +1,10 @@
+{
+  "title_id": "01009D901BC56000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/DonkeyKongCountryReturnsHD/DonkeyKongCountryReturnsHD.nup",
+  "pack": "/sdcard/Games/DonkeyKongCountryReturnsHD/android-pack",
+  "save": "/sdcard/Games/DonkeyKongCountryReturnsHD/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
