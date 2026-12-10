@@ -39,9 +39,18 @@ Nippon Ichi's dungeon RPG on PhyreEngine draws through the console's OpenGL driv
     `gl_FragData[0..1]` under `#version 300 es` are rewritten to
     `layout(location=0) out vec4 _vkg_fd[2];`. All 945/945 shaders pass
     `glslangValidator`.
+- **Resolved: freeze on the title screen (BGM continues, input unresponsive).**
+  PhyreEngine's inlined custom mutex unlock clears its lock word with `ldaxr`/`stlxr`
+  and then reads the waiter count with a plain `ldr` (`cmp wR, #1; b.lt`), allowing
+  StoreLoad reordering on out-of-order ARMv8/v9 cores to skip `SignalLightEvent` while a
+  contending worker (`ThreadPoolWorker1` at `main+0x61c084`) sleeps forever in
+  `WaitLightEvent` (`lock == 0`, `waiters == 1`, `LightEvent == 1`). Fixed generally by
+  `patch_nso.py` (`unlock_waiter_barrier_sites`, 121 sites in `main`;
+  [CAS unlock waiter check loses a wake-up on out-of-order cores](../../../docs/reference/threads.md#cas-unlock-waiter-check-loses-a-wake-up-on-out-of-order-cores)).
 - Verified on an AYN Thor (Android 13, system OpenGL ES 3.2 on Adreno 740): renders at
-  1920x1080 with audio, reaches the Chinese title screen and enters New Game (opening
-  prologue and system save commit) with zero GL errors; NVN and Turnip are not involved.
+  1920x1080 with audio, animates smoothly on the Chinese title screen, navigates menu
+  options cleanly, and enters New Game (opening prologue and system save commit) with
+  zero GL errors; NVN and Turnip are not involved.
 
 ## Found on this game
 
@@ -49,3 +58,6 @@ Nippon Ichi's dungeon RPG on PhyreEngine draws through the console's OpenGL driv
   import forwards, desktop-GL translations, GLSL ES source adaptation
   (`vkg_sanitize_glsl`), program-binary extension/format hiding in
   `dm/gfx/vk_android/vka_gl.c`, and first-frame overlay dismissal in `GameActivity.java`.
+- [CAS unlock waiter check loses a wake-up on out-of-order cores](../../../docs/reference/threads.md#cas-unlock-waiter-check-loses-a-wake-up-on-out-of-order-cores):
+  `patch_nso.py` (`unlock_waiter_barrier_sites`) inserts `dmb ish` into the dead spill
+  reload between `stlxr` and the plain waiter-count load (121 sites in `main`).
