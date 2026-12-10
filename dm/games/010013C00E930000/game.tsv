@@ -20,6 +20,8 @@ build	v655360	1.0.30000	main=fc9ea4ccc955d5799f37752b2d730b31	subsdk0=c89c804fc3
 # PEANUTS: update 458752 (a base + update dump): the same subsdk0 and sdk builds, another main; its shaders are the 200 rows the 1.0.30000 tables lack.
 # The title screen shows 1.0.28891 (the .nup carries no control data, so this is read from the game itself).
 build	458752	1.0.28891	main=02248634ab6a28c54b2c0dec5c355778	subsdk0=c89c804fc3b26757661a70fc125aa923	sdk=e01950c58e17b080c90494784ea1dd29
+# PEANUTS: update 720896 (1.0.30000b, a repack of 1.0.30000): the same three module builds as v655360, so no separate build; its RomFS and shaders are checked when it is packed
+build	720896	1.0.30000b	main=fc9ea4ccc955d5799f37752b2d730b31	subsdk0=c89c804fc3b26757661a70fc125aa923	sdk=e01950c58e17b080c90494784ea1dd29
 package	v655360
 # PEANUTS: the shader tables are the union of 1.0.30000 (v655360) and 458752 (v458752); shader_optional.tsv names the keys each dump lacks
 shader_versions	v655360	v458752
