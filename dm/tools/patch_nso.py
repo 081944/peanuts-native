@@ -8,6 +8,7 @@
 #   sub sp, sp, xN      → xN rounded up to 16 first (Apple's kernel faults on a misaligned sp, Horizon does not; site_sp_align)
 #   ldxr rt,[rn]; cbnz rt,<it>; stxr ws,rk,[rn]; cbnz ws,<it> with no dmb after it (a test-and-set lock acquire with no acquire ordering) → ldaxr (acquire_lock_sites; the games ran on the Switch's Cortex-A57 without the ordering, Apple cores need it)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
+#   CAS unlock followed by a dead spill reload and a plain ldr of a waiter count (PhyreEngine's PMutex::Unlock): dead reload → dmb ish (unlock_waiter_barrier_sites; ARMv8/v9 StoreLoad ordering)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
 #   Function-matched cuts (MATCH_CUTS of the selected game's patches.py): unknown builds only, unique complete-function and direct-callee fingerprints, then original-byte assertions
@@ -835,6 +836,48 @@ if len(trinity) > 1: print(f'[RED] {NAME}: {len(trinity)} functions have the sha
 elif trinity:
     trinity_completer_barrier(IMG, trinity[0])
     stat('trinity_completer')
+def unlock_waiter_barrier_sites(img, ranges):
+    """PEANUTS: offsets of the dead spill-reload word (clrex + 8) in CAS-based mutex unlocks that check a waiter count with a plain ldr after stlxr (PhyreEngine's inlined unlock:
+      ldaxr/cmp/b.ne clrex/stlxr/cbnz/b +4; clrex; str/stur xS,[xB,#off1]; ldr/ldur xR,[xB,#off1]; ldr/ldur xR,[xB2,#off2]; ...; ldr wT,[...]; cmp wT,#1; b.lt ...
+    On ARMv8/v9 out-of-order cores, a plain ldr after stlxr has no StoreLoad ordering and can read waiters == 0 before the unlock store drains, skipping SignalLightEvent and leaving a
+    contending worker parked forever in WaitForAddress (docs/reference/threads.md). Replacing the provably-dead reload at clrex+8 (immediately overwritten by clrex+12 with base != xR)
+    with dmb ish orders the unlock store before the waiter load without changing code size or registers."""
+    def x_str(w):
+        if w & 0xFFC00000 == 0xF9000000: return ('u', w & 31, w >> 5 & 31, w >> 10 & 0xFFF)
+        if w & 0xFFE00C00 == 0xF8000000: return ('s', w & 31, w >> 5 & 31, w >> 12 & 0x1FF)
+        return None
+    def x_ldr(w):
+        if w & 0xFFC00000 == 0xF9400000: return ('u', w & 31, w >> 5 & 31, w >> 10 & 0xFFF)
+        if w & 0xFFE00C00 == 0xF8400000: return ('s', w & 31, w >> 5 & 31, w >> 12 & 0x1FF)
+        return None
+    def w_ldr(w):
+        if w & 0xFFC00000 == 0xB9400000 or w & 0xFFE00C00 == 0xB8400000: return (w & 31, w >> 5 & 31)
+        return None
+    out, needle = [], struct.pack('<I', 0xD5033F5F)   # clrex
+    for s, e in ranges:
+        o = img.find(needle, s, e)
+        while o >= 0:
+            if o % 4 == 0 and o + 28 <= e:
+                n = min(10, (e - (o + 4)) // 4)
+                ws = struct.unpack_from(f'<{n}I', img, o + 4)
+                s1, l2, l3 = x_str(ws[0]), x_ldr(ws[1]), x_ldr(ws[2])
+                if s1 and l2 and l3 and (s1[0], s1[2], s1[3]) == (l2[0], l2[2], l2[3]) and l2[1] == l3[1] and l3[2] != l2[1]:
+                    ok = False
+                    for k in range(3, min(8, n)):
+                        if ws[k] == 0xD5033BBF: break   # already fenced with dmb ish
+                        wl = w_ldr(ws[k])
+                        if wl is not None:
+                            for j in range(k + 1, min(k + 3, n)):
+                                if ws[j] & 0xFFFFFC1F == 0x7100041F and (ws[j] >> 5 & 31) == wl[0]:   # cmp wT, #1
+                                    if any(ws[m] & 0xFF00001F == 0x5400000B for m in range(j + 1, min(j + 4, n))):   # b.lt
+                                        ok = True; break
+                        if ok: break
+                    if ok: out.append(o + 8)
+            o = img.find(needle, o + 4, e)
+    return out
+for o in unlock_waiter_barrier_sites(IMG, CODE_RANGES):
+    struct.pack_into('<I', IMG, o, 0xD5033BBF)   # dead spill reload → dmb ish
+    stat('unlock_waiter_barrier')
 md_lite = Cs(CS_ARCH_ARM64, CS_MODE_ARM)   # no details: the x18 scan reads only the operand text
 R18 = re.compile(r'\b[xw]18\b')
 # PEANUTS(upstream-candidate) begin: x18_words decodes only the words that can name x18. A general register is a 5-bit field at bits 0, 5, 10 or 16 of the

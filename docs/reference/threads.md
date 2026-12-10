@@ -176,6 +176,15 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 - **Check:** another game that fails like this: trace which job a worker takes (a branch slot at the job entry, a lock-free per-thread ring); the same descriptor on two threads at once is this bug. Count the unfenced bare `ldxr` acquires (`acquire_lock` in the rewriter's statistics line).
 
 <!-- PEANUTS begin -->
+### CAS unlock waiter check loses a wake-up on out-of-order cores
+
+- **Symptom:** the picture freezes (sound keeps playing and controls appear unresponsive) with no `[RED]` line. `DM_CTL dump` shows a worker parked forever in `nn::os::WaitLightEvent` (`svcWaitForAddress` on a `LightEvent` with state `1`) while the lock word next to it is already `0` (unlocked) and the waiter count is `1`, and `main thread` waiting for that worker.
+- **Cause:** a memory-order race in the game's custom mutex (PhyreEngine's inlined unlock). Lock increments `waiters` with `ldaxr`/`stlxr` and attempts `ldaxr`/`stlxr` CAS `0 -> 1` on `lock_flag`; on failure it sleeps on the `LightEvent`. Unlock clears `lock_flag` `1 -> 0` with `ldaxr`/`stlxr` (`clrex` on fail) and then tests `waiters >= 1` with a plain `ldr` and `cmp wR,#1; b.lt`. On ARMv8/v9 out-of-order cores, a plain `ldr` after `stlxr` has no StoreLoad ordering, so the unlocker can read `waiters == 0` before its store-release drains and skip `SignalLightEvent`, stranding the contending worker forever.
+- **Fix:** `patch_nso.py` (`unlock_waiter_barrier_sites`) finds this pattern (`clrex`, spill `str/stur` to `[B, off]`, dead reload `ldr/ldur xR, [B, off]`, immediate overwrite `ldr/ldur xR, [B2, off2]` with `B2 != xR`, followed by a plain 32-bit `ldr`, `cmp wT, #1`, `b.lt` without an intervening `dmb ish`) and replaces the provably-dead reload at `clrex + 8` with `dmb ish`. `dm/tools/tests/test_unlock_waiter.py` checks the matcher on hand-assembled words.
+- **Found on:** Labyrinth of Galleria: The Moon Society (`01007010157B4000`, PhyreEngine, 121 sites in `main`, `ThreadPoolWorker1` deadlocked at `main+0x61c084` on AYN Thor).
+<!-- PEANUTS end -->
+
+<!-- PEANUTS begin -->
 ### Job vectors emptied by a tidy while workers take from them
 
 - **Symptom:** the picture stops (sound goes on) a few minutes in, at random places, or a job worker crashes on a null job (`CRASH sig=11 addr=0x378`, a store into the job). The thread dump shows the pool's workers `running/not waiting` with millions of mutex lock and unlock SVCs each, the pool's count of jobs not done above 0 and its job vectors empty, and the main thread waiting for the pool to go idle.
