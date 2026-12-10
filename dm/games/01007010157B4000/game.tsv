@@ -1,0 +1,34 @@
+# Labyrinth of Galleria: The Moon Society, Japanese release (01007010157B4000)
+# Profile made from the survey and the CN patch by the Android bring-up; memory keys are the survey's guess
+# (not yet checked by a heap check: scripts/build_ipa_from_nsp.py heap_check runs on the Mac).
+
+# ---- Identity ----
+title_id	01007010157B4000
+program_id	01007010157B4000
+
+# ---- App ----
+name	Galleria CN
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v131072	1.0.2	main=cdb74e938b168e722b2ad100a9b8ee04	sdk=2d369d9999e3e10e665106f840ffff9b
+package	v131072
+shader_versions	v131072
+
+# ---- Files ----
+# subsdk0 (NintendoSDK_OpenGL, NVIDIA's GL driver) is never loaded: the host answers EGL and GL itself
+modules	main sdk
+romfs_marker	data.dat
+
+# ---- Memory ----
+# main sets a heap of at most the pool - 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_groups	/=romfs
+shader_note	no NVN shaders: the game renders with OpenGL ES through EGL, and on Android dm/gfx/vk_android/vka_gl.c forwards EGL and GL to the phone's GL ES

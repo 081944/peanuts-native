@@ -1,0 +1,10 @@
+{
+  "title_id": "01007010157B4000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/LabyrinthOfGalleriaCN/GalleriaCN.nup",
+  "pack": "/sdcard/Games/LabyrinthOfGalleriaCN/android-pack",
+  "save": "/sdcard/Games/LabyrinthOfGalleriaCN/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}

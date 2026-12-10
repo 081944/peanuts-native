@@ -1,0 +1,9 @@
+{
+  "slug": "galleria",
+  "label": "Galleria CN",
+  "icon": "ic_galleria",
+  "game": "/sdcard/Games/LabyrinthOfGalleriaCN/GalleriaCN.nup",
+  "pack": "/sdcard/Games/LabyrinthOfGalleriaCN/android-pack",
+  "save": "/sdcard/Games/LabyrinthOfGalleriaCN/save",
+  "pack_engine": "fake"
+}
