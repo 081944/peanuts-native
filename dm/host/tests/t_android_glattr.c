@@ -26,6 +26,11 @@ int main(void) {
     CHECK(n == 2 && out[0] == 0x3098 && out[1] == 3, "the version kept");
     CHECK(out[2] == VKG_CONTEXT_FLAGS && out[3] == 0x1 && out[4] == VKG_NONE, "the profile mask gone, forward compatibility dropped from the flags");
 
+    // PEANUTS: a desktop GL 4.5 request (NVIDIA's driver on the console) is clamped to the OpenGL ES 3.2 the system has
+    const int32_t ctx45[] = {VKG_CONTEXT_MAJOR_VERSION, 4, VKG_CONTEXT_MINOR_VERSION, 5, VKG_CONTEXT_PROFILE_MASK, 0x1, VKG_NONE};
+    n = vkg_context_attrs(ctx45, out, 64);
+    CHECK(n == 2 && out[0] == VKG_CONTEXT_MAJOR_VERSION && out[1] == 3 && out[2] == VKG_CONTEXT_MINOR_VERSION && out[3] == 2 && out[4] == VKG_NONE, "a 4.5 request becomes 3.2");
+
     // PEANUTS begin: the GL names with more than two stack-passed arguments: the ones with a wrapper (vka_gl.c WIDE) are no longer refused, the rest still are
     const char *wrapped[] = {"glTexSubImage3D", "glTexSubImage3DOES", "glCompressedTexSubImage3D", "glCompressedTexSubImage3DOES", "glCopyImageSubData", "glCopyImageSubDataEXT", "glCopyImageSubDataOES"};
     const char *refused[] = {"glCopyImageSubDataNV", "glTexSubImage3DNV", "glCompressedTexSubImage3DNV", "glExtGetTexSubImageQCOM", "glClearTexSubImageEXT", "glGetPerfCounterInfoINTEL"};

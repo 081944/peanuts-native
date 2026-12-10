@@ -14,6 +14,8 @@
 #define VKG_OPENGL_ES_API 0x30A0
 #define VKG_CONTEXT_FLAGS 0x30FC
 #define VKG_CONTEXT_PROFILE_MASK 0x30FD
+#define VKG_CONTEXT_MAJOR_VERSION 0x3098
+#define VKG_CONTEXT_MINOR_VERSION 0x3099
 #define VKG_FORWARD_COMPATIBLE_BIT 0x0002
 
 static inline uint32_t vkg_api(uint32_t api) { return api == VKG_OPENGL_API ? VKG_OPENGL_ES_API : api; }
@@ -30,7 +32,8 @@ static inline int vkg_config_attrs(const int32_t *in, int32_t *out, int cap) {
     out[k] = VKG_NONE;
     return k / 2;
 }
-// The game's context attributes without the desktop ones: the profile mask goes, the flags lose forward compatibility; the rest (the version it asks for) as they are
+// The game's context attributes without the desktop ones: the profile mask goes, the flags lose forward compatibility; the version is clamped to the OpenGL ES 3.2 the system has
+// (a desktop GL 4.x title asks for what the console's NVIDIA driver gave it)
 static inline int vkg_context_attrs(const int32_t *in, int32_t *out, int cap) {
     int k = 0;
     for (int i = 0; in && in[i] != VKG_NONE && k + 2 < cap; i += 2) {
@@ -39,6 +42,10 @@ static inline int vkg_context_attrs(const int32_t *in, int32_t *out, int cap) {
         k += 2;
     }
     out[k] = VKG_NONE;
+    for (int i = 0; i + 1 < k; i += 2) {
+        if (out[i] == VKG_CONTEXT_MAJOR_VERSION && out[i + 1] > 3) out[i + 1] = 3;
+        if (out[i] == VKG_CONTEXT_MINOR_VERSION && out[i + 1] > 2) out[i + 1] = 2;
+    }
     return k / 2;
 }
 

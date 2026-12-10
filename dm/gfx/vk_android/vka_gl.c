@@ -15,6 +15,7 @@
 //   NVN -> GL (nvn_gl_sync_to_gl): a GLsync of this layer's own; glWaitSync / glClientWaitSync on it wait for the NVN fence on the CPU (mtl_wait)
 #include "vka.h"
 #include "vka_glattr.h"
+#include "vk_android.h"   // PEANUTS: vka_guest_acquire_window, the launcher's window for an EGL window surface
 #include "../nvn/nvn_mtl.h"
 #include "../../host/hle.h"
 #include <EGL/egl.h>
@@ -48,6 +49,8 @@ static void *sym(const char *name) {   // a system EGL / GL function: exported, 
     return f;
 }
 #define REAL(name) static __typeof__(&name) r_ = NULL; if (!r_) r_ = (__typeof__(&name))sym(#name)   // r_: the system's function of that name (NULL when it has none)
+static GLenum take_error(void);   // the layer's own call's error, defined below with the GL function table
+static GLuint g_blit_tex; static GLint g_blit_w, g_blit_h, g_blit_fmt;   // PEANUTS diagnostic: the final blit's source texture
 
 // ---------- Entry points ----------
 // A hooked function runs on the big host stack (the system driver's calls can be deep) with the host's FPCR around the driver's code
@@ -86,6 +89,23 @@ static void *sym(const char *name) {   // a system EGL / GL function: exported, 
 // ---------- EGL ----------
 static EGLDisplay g_dpy = EGL_NO_DISPLAY;
 static int g_surfaceless, g_fence_sync, g_native_buffer;   // (surfaceless: logged only, see eglMakeCurrent)
+// The surfaces the game made (eglCreateWindowSurface / eglCreatePbufferSurface): a window surface holds a loan of the launcher's window (vka_guest_acquire_window),
+// given back when the surface or the display goes. Set by the hooks below, read by eglTerminate.
+typedef struct { EGLSurface s; int window; } glsurf_t;
+#define GLSURF_MAX 16
+static glsurf_t g_surf[GLSURF_MAX]; static int g_nsurf; static pthread_mutex_t g_surf_mu = PTHREAD_MUTEX_INITIALIZER;
+static void surf_add(EGLSurface s, int window) {
+    pthread_mutex_lock(&g_surf_mu);
+    if (g_nsurf < GLSURF_MAX) g_surf[g_nsurf++] = (glsurf_t){s, window};
+    pthread_mutex_unlock(&g_surf_mu);
+}
+static int surf_take(EGLSurface s) {   // 1 = it was a window surface: its loan is the caller's to give back
+    int window = 0;
+    pthread_mutex_lock(&g_surf_mu);
+    for (int i = 0; i < g_nsurf; i++) if (g_surf[i].s == s) { window = g_surf[i].window; g_surf[i] = g_surf[--g_nsurf]; break; }
+    pthread_mutex_unlock(&g_surf_mu);
+    return window;
+}
 static int has_word(const char *list, const char *w) { size_t n = strlen(w); for (const char *p = list; p && (p = strstr(p, w)); p += n) if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1; return 0; }
 
 HOOK(eglGetDisplay, EGLDisplay, void *native) {
@@ -111,7 +131,17 @@ HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) {
     return ok;
 }
 static _Atomic unsigned g_egl_gen;   // eglTerminate's count: a thread's 1x1 pbuffer (eglMakeCurrent) made before the last one is gone with the display's other surfaces
-HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) atomic_fetch_add(&g_egl_gen, 1); return ok; }
+HOOK(eglTerminate, EGLBoolean, EGLDisplay d) {
+    REAL(eglTerminate); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d); FP_OUT;
+    if (ok) {   // its surfaces are gone with it: their window loans are given back
+        atomic_fetch_add(&g_egl_gen, 1);
+        pthread_mutex_lock(&g_surf_mu);
+        while (g_nsurf) if (g_surf[--g_nsurf].window) vka_guest_end_wsi();
+        pthread_mutex_unlock(&g_surf_mu);
+    }
+    return ok;
+}
 HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok; }
 HOOK(eglGetError, EGLint, void) { REAL(eglGetError); return r_ ? r_() : EGL_NOT_INITIALIZED; }
 // NVIDIA's driver takes the desktop GL API with ES shaders; the system's takes ES
@@ -172,10 +202,115 @@ HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGL
     if (ok && c != EGL_NO_CONTEXT) {
         static _Atomic int told;
         __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
-        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s (a 1x1 pbuffer stands for the game's missing surface)", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER));
+        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s%s", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER), dr == EGL_NO_SURFACE ? " (a 1x1 pbuffer stands for the game's missing surface)" : " (the game's own surface)");
+        if (dr != EGL_NO_SURFACE) {
+            static _Atomic int told_s;
+            if (!atomic_exchange(&told_s, 1)) GLOG("the game made its own surface current: it draws to it, not to a 1x1 pbuffer");
+        }
+        static _Atomic int told_ext;
+        if (gs && !atomic_exchange(&told_ext, 1)) {
+            // PEANUTS diagnostic: the driver's GL ES extensions, so a missing compressed format can be told from a missing translation
+            __typeof__(&glGetIntegerv) gi = (__typeof__(&glGetIntegerv))sym("glGetIntegerv");
+            __typeof__(&glGetStringi) gsi = (__typeof__(&glGetStringi))sym("glGetStringi");
+            GLint ne = 0; char line[2048] = "";
+            if (gi && gsi) { gi(GL_NUM_EXTENSIONS, &ne); for (GLint i = 0; i < ne && strlen(line) < 1800; i++) { const char *e = (const char *)gsi(GL_EXTENSIONS, i); if (e) { if (line[0]) strncat(line, " ", sizeof line - strlen(line) - 1); strncat(line, e, sizeof line - strlen(line) - 1); } } }
+            GLOG("GL ES extensions (%d): %s", ne, line);
+        }
     }
     FP_OUT;
     return ok;
+}
+
+// ---------- Surfaces ----------
+// A GL-only game (vka_dev.c: its main imports EGL and no nvnBootstrapLoader) has no NVN present path: it draws with EGL on the vi layer's native window.
+// The system's EGL presents to the launcher's window, borrowed through the guest-window loan (vk_android.h: the same one guest Vulkan uses; no present thread
+// exists to own it). The game's own native-window handle (vi::GetNativeWindow's static object) is a token, not an ANativeWindow: eglCreateWindowSurface uses
+// the loan, not it.
+HOOK(eglGetConfigAttrib, EGLBoolean, EGLDisplay d, EGLConfig cfg, EGLint attr, EGLint *val) {
+    REAL(eglGetConfigAttrib); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, cfg, attr, val); FP_OUT; return ok;
+}
+HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *win, const EGLint *attr) {
+    REAL(eglCreateWindowSurface); if (!r_) return EGL_NO_SURFACE;
+    (void)win;   // a token from vi::GetNativeWindow, not an ANativeWindow
+    uint64_t epoch = 0; ANativeWindow *w = vka_guest_acquire_window(&epoch);
+    if (!w) { GRED("eglCreateWindowSurface: the launcher's window is not free: no surface is drawn to"); return EGL_NO_SURFACE; }
+    FP_IN; EGLSurface s = r_(d, cfg, w, attr); FP_OUT;
+    if (s == EGL_NO_SURFACE) { vka_guest_end_wsi(); GRED("eglCreateWindowSurface: the system's EGL refused the window (%#x)", h_eglGetError()); return s; }
+    surf_add(s, 1);
+    GLOG("window surface on the launcher's window (%dx%d)", ANativeWindow_getWidth(w), ANativeWindow_getHeight(w));
+    return s;
+}
+HOOK(eglCreatePbufferSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, const EGLint *attr) {
+    REAL(eglCreatePbufferSurface); if (!r_) return EGL_NO_SURFACE;
+    FP_IN; EGLSurface s = r_(d, cfg, attr); FP_OUT;
+    if (s != EGL_NO_SURFACE) surf_add(s, 0);
+    return s;
+}
+HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    REAL(eglDestroySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s); FP_OUT;
+    if (ok && surf_take(s)) vka_guest_end_wsi();
+    return ok;
+}
+HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint attr, EGLint *val) {
+    REAL(eglQuerySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s, attr, val); FP_OUT; return ok;
+}
+HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint i) {
+    REAL(eglSwapInterval); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, i); FP_OUT; return ok;
+}
+HOOK(eglGetCurrentSurface, EGLSurface, EGLint readdraw) {
+    REAL(eglGetCurrentSurface); return r_ ? r_(readdraw) : EGL_NO_SURFACE;
+}
+HOOK(eglGetCurrentContext, EGLContext, void) {
+    REAL(eglGetCurrentContext); return r_ ? r_() : EGL_NO_CONTEXT;
+}
+HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    REAL(eglSwapBuffers); if (!r_) return EGL_FALSE;
+    static _Atomic int n;
+    int k = atomic_fetch_add(&n, 1) + 1;
+    if (k <= 3) {
+        // PEANUTS diagnostic: what the frame put in the surface, before it is handed to the compositor
+        __typeof__(&glGetIntegerv) gi = (__typeof__(&glGetIntegerv))sym("glGetIntegerv");
+        __typeof__(&glReadPixels) rp = (__typeof__(&glReadPixels))sym("glReadPixels");
+        if (gi && rp) {
+            GLint fbo = -1, vp[4] = {0}; gi(GL_DRAW_FRAMEBUFFER_BINDING, &fbo); gi(GL_VIEWPORT, vp);
+            unsigned char a[4] = {0}, b[4] = {0};
+            rp(960, 540, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, a);
+            rp(100, 100, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b);
+            GLOG("swap #%d: fbo %d viewport %d,%d %dx%d; pixel (960,540) %u,%u,%u,%u (100,100) %u,%u,%u,%u", k, fbo, vp[0], vp[1], vp[2], vp[3], a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]);
+        }
+        { static _Atomic int warned; GLenum e = take_error(); if (e && atomic_fetch_add(&warned, 1) < 8) GLOG("a GL error before swap #%d: %#x", k, e); }
+        if (k == 1 && g_blit_tex) {
+            // PEANUTS diagnostic: the final blit's source texture read on its own, so a black frame can be placed in the engine or in the blit
+            __typeof__(&glGenFramebuffers) gf = (__typeof__(&glGenFramebuffers))sym("glGenFramebuffers");
+            __typeof__(&glDeleteFramebuffers) df = (__typeof__(&glDeleteFramebuffers))sym("glDeleteFramebuffers");
+            __typeof__(&glCheckFramebufferStatus) cf = (__typeof__(&glCheckFramebufferStatus))sym("glCheckFramebufferStatus");
+            __typeof__(&glBindFramebuffer) bf = (__typeof__(&glBindFramebuffer))sym("glBindFramebuffer");
+            __typeof__(&glFramebufferTexture2D) ft = (__typeof__(&glFramebufferTexture2D))sym("glFramebufferTexture2D");
+            if (gf && cf && bf && ft && gi) {
+                GLint rfbo = 0; gi(GL_READ_FRAMEBUFFER_BINDING, &rfbo);
+                GLuint fb = 0; gf(1, &fb);
+                bf(GL_READ_FRAMEBUFFER, fb);
+                ft(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_blit_tex, 0);
+                GLenum st = cf(GL_READ_FRAMEBUFFER);
+                unsigned char t[4] = {0};
+                if (st == GL_FRAMEBUFFER_COMPLETE) rp(g_blit_w / 2, g_blit_h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, t);
+                bf(GL_READ_FRAMEBUFFER, (GLuint)rfbo);
+                if (df) df(1, &fb);
+                GLOG("blit source texture %u center: %u,%u,%u,%u (fbo status %#x)", g_blit_tex, t[0], t[1], t[2], t[3], st);
+            }
+        }
+    }
+    FP_IN; EGLBoolean ok = r_(d, s); FP_OUT;
+    if (k <= 3 || !(k % 600)) GLOG("eglSwapBuffers #%d: %s", k, ok ? "presented" : "failed");
+    return ok;
+}
+HOOK(eglWaitClient, EGLBoolean, void) {
+    REAL(eglWaitClient); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok;
 }
 
 // ---------- The shared image ----------
@@ -190,6 +325,19 @@ static fbatt_t g_fba[64]; static int g_nfba;
 static _Atomic int g_any_share;   // a share exists: the name-taking calls look names up
 static _Atomic int g_any_bind;    // an NVN texture of a GL texture was made: nvn_gl_tex_release looks serials up (other games never take g_mu there)
 static _Thread_local GLenum g_pend_err;   // an error this layer's own check took from the driver, given to the game's next glGetError
+
+// PEANUTS diagnostic: the distinct pixel formats the game names (upload, render buffer, storage), once each with its call site
+static int trace_fmt(const char *what, uint32_t a, uint32_t b, uint32_t c, int w, int h) {
+    static uint32_t seen[48][3]; static int n; int fresh = 0;
+    pthread_mutex_lock(&g_mu);
+    int i = 0; for (; i < n; i++) if (seen[i][0] == a && seen[i][1] == b && seen[i][2] == c) break;
+    if (i == n && n < 48) { seen[n][0] = a; seen[n][1] = b; seen[n][2] = c; n++; fresh = 1; }
+    pthread_mutex_unlock(&g_mu);
+    if (fresh) GLOG("%s format %#x / %#x / %#x (%dx%d)", what, a, b, c, w, h);
+    return fresh;
+}
+// A desktop-only internal format the system's OpenGL ES names differently: GL_DEPTH_STENCIL (0x84f9) is ES's GL_DEPTH24_STENCIL8.
+static GLint es_ifmt(GLint f) { return f == 0x84f9 ? 0x88f0 : f; }
 
 static void fba_forget(EGLContext c) {
     pthread_mutex_lock(&g_mu);
@@ -226,6 +374,12 @@ static void fn_load(void) {
     L(NativeClientBuffer, "eglGetNativeClientBufferANDROID"); L(CreateImage, "eglCreateImageKHR"); L(DestroyImage, "eglDestroyImageKHR");
     L(CreateSync, "eglCreateSyncKHR"); L(ClientWaitSync, "eglClientWaitSyncKHR"); L(DestroySync, "eglDestroySyncKHR"); L(CurrentContext, "eglGetCurrentContext");
 #undef L
+}
+// The error this layer's own call made, after the game's pending ones are cleared (an old error would be mistaken for this call's)
+static GLenum take_error(void) {
+    GLenum e = 0; if (!G.GetError) return 0;
+    for (int i = 0; i < 16; i++) { GLenum x = G.GetError(); if (!x) break; e = x; }
+    return e;
 }
 
 static void share_free(share_t *s) {   // caller holds g_mu, with a context current (GL objects); the NVN textures' imports keep their own references to the buffer
@@ -440,13 +594,157 @@ HOOK(glIsSync, GLboolean, GLsync s) { if (ns_of(s)) return ns_of(s)->used ? GL_T
 HOOK(glCompressedTexImage2D, void, GLenum target, GLint level, GLenum fmt, GLsizei w, GLsizei h, GLint border, GLsizei size, const void *data) {
     REAL(glCompressedTexImage2D); if (!r_) return;
     pthread_once(&g_fn_once, fn_load);
+    take_error();   // PEANUTS diagnostic: an older error must not be read as this call's
     FP_IN; r_(target, level, fmt, w, h, border, size, data); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    trace_fmt("glCompressedTexImage2D", fmt, 0, 0, w, h);   // PEANUTS diagnostic: every format the game ships, taken or not
     if (e) {
         static uint32_t seen[16]; static int nseen; int k = 0;
         pthread_mutex_lock(&g_mu); while (k < nseen && seen[k] != fmt) k++; int fresh = k == nseen && nseen < 16; if (fresh) seen[nseen++] = fmt; pthread_mutex_unlock(&g_mu);
         if (fresh) LOG("[RED] [gl] glCompressedTexImage2D format %#x %dx%d: GL error %#x (the system's OpenGL ES may not have the format)", fmt, w, h, e);
         if (!g_pend_err) g_pend_err = e;
+        // PEANUTS diagnostic: a magenta placeholder of the same size, so the rest of the frame can be judged while BC formats are not translated
+        __typeof__(&glTexImage2D) ti = (__typeof__(&glTexImage2D))sym("glTexImage2D");
+        if (ti && level == 0 && w > 0 && h > 0 && w <= 4096 && h <= 4096) {
+            size_t bytes = (size_t)w * h * 4; void *px = malloc(bytes);
+            if (px) { memset(px, 0, bytes); for (size_t i = 0; i < bytes; i += 4) { ((unsigned char *)px)[i] = 255; ((unsigned char *)px)[i + 1] = 0; ((unsigned char *)px)[i + 2] = 255; ((unsigned char *)px)[i + 3] = 255; }
+                ti(target, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); free(px); }
+        }
     }
+}
+// A shader the system's OpenGL ES refuses: the first three, with the driver's log (a game written for the console's desktop GL driver can name GLSL it does not take)
+HOOK(glCompileShader, void, GLuint s) {
+    REAL(glCompileShader); if (!r_) return; FP_IN; r_(s); FP_OUT;
+    __typeof__(&glGetShaderiv) gv = (__typeof__(&glGetShaderiv))sym("glGetShaderiv");
+    __typeof__(&glGetShaderInfoLog) gl = (__typeof__(&glGetShaderInfoLog))sym("glGetShaderInfoLog");
+    GLint ok = 1; static _Atomic int told, nok;
+    if (gv && gl) { gv(s, GL_COMPILE_STATUS, &ok); }
+    if (ok && atomic_fetch_add(&nok, 1) < 3) GLOG("glCompileShader: shader %u compiled", s);
+    if (!ok && atomic_fetch_add(&told, 1) < 3) {
+        char log[400] = ""; GLsizei n = 0; gl(s, sizeof log - 1, &n, log); log[n < 399 ? n : 399] = 0;
+        GRED("glCompileShader failed: %s", log);
+    }
+}
+HOOK(glLinkProgram, void, GLuint p) {
+    REAL(glLinkProgram); if (!r_) return; FP_IN; r_(p); FP_OUT;
+    __typeof__(&glGetProgramiv) gv = (__typeof__(&glGetProgramiv))sym("glGetProgramiv");
+    __typeof__(&glGetProgramInfoLog) gl = (__typeof__(&glGetProgramInfoLog))sym("glGetProgramInfoLog");
+    GLint ok = 1; static _Atomic int told;
+    if (gv && gl) { gv(p, GL_LINK_STATUS, &ok); }
+    if (!ok && atomic_fetch_add(&told, 1) < 3) {
+        char log[400] = ""; GLsizei n = 0; gl(p, sizeof log - 1, &n, log); log[n < 399 ? n : 399] = 0;
+        GRED("glLinkProgram failed: %s", log);
+    }
+}
+// PEANUTS diagnostic: what the frame submits (removed once this title's GL path draws)
+HOOK(glClear, void, GLbitfield m) {
+    REAL(glClear); if (!r_) return; FP_IN; r_(m); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) GLOG("glClear #%d mask %#x", k, m);
+}
+HOOK(glDrawArrays, void, GLenum m, GLint f, GLsizei n) {
+    REAL(glDrawArrays); if (!r_) return; FP_IN; r_(m, f, n); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) GLOG("glDrawArrays #%d (%d vertices)", k, n);
+}
+HOOK(glDrawElements, void, GLenum m, GLsizei n, GLenum t, const void *i) {
+    REAL(glDrawElements); if (!r_) return;
+    // PEANUTS diagnostic: the first blit's program and its source texture
+    static _Atomic int told; static GLint src_prog;
+    if (!atomic_exchange(&told, 1)) {
+        __typeof__(&glGetIntegerv) gi = (__typeof__(&glGetIntegerv))sym("glGetIntegerv");
+        __typeof__(&glGetTexLevelParameteriv) gp = (__typeof__(&glGetTexLevelParameteriv))sym("glGetTexLevelParameteriv");
+        if (gi && gp) {
+            GLint at = 0; gi(GL_ACTIVE_TEXTURE, &at); gi(GL_CURRENT_PROGRAM, &src_prog);
+            __typeof__(&glActiveTexture) ga = (__typeof__(&glActiveTexture))sym("glActiveTexture");
+            if (ga) ga(GL_TEXTURE0);
+            gi(GL_TEXTURE_BINDING_2D, (GLint *)&g_blit_tex);
+            if (g_blit_tex) { gp(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &g_blit_w); gp(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &g_blit_h); gp(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &g_blit_fmt); }
+            if (ga) ga((GLenum)at);
+            GLOG("first blit: program %d, texture %u %dx%d internal %#x", src_prog, g_blit_tex, g_blit_w, g_blit_h, g_blit_fmt);
+        }
+    }
+    FP_IN; r_(m, n, t, i); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) {
+        // PEANUTS diagnostic: the pipeline, its stage programs and the state that could hide a draw, plus the pixel it should have written
+        __typeof__(&glGetIntegerv) gi = (__typeof__(&glGetIntegerv))sym("glGetIntegerv");
+        __typeof__(&glGetProgramPipelineiv) gpi = (__typeof__(&glGetProgramPipelineiv))sym("glGetProgramPipelineiv");
+        __typeof__(&glGetProgramiv) gv = (__typeof__(&glGetProgramiv))sym("glGetProgramiv");
+        __typeof__(&glReadPixels) rp = (__typeof__(&glReadPixels))sym("glReadPixels");
+        if (gi && gpi && gv) {
+            GLint pipe = 0, prog = 0, vprog = 0, fprog = 0, vok = -1, fok = -1, vp[4] = {0}, sc[4] = {0}, cm[4] = {0}, scissor = 0, blend = 0, vao = 0;
+            gi(0x825A, &pipe); gi(0x8B8D, &prog); gi(GL_VIEWPORT, vp); gi(GL_SCISSOR_TEST, &scissor); gi(0x0C10, sc); gi(0x0C23, cm); gi(0x0BE2, &blend); gi(0x85B5, &vao);
+            if (pipe) { gpi(pipe, 0x8B31, &vprog); gpi(pipe, 0x8B30, &fprog); if (vprog) gv(vprog, 0x8B82, &vok); if (fprog) gv(fprog, 0x8B82, &fok); }
+            unsigned char px[4] = {0};
+            if (rp) rp(960, 540, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            GLOG("draw #%d mode %#x n %d: pipeline %d (v %d link %d, f %d link %d) program %d vao %d scissor %d [%d,%d %dx%d] blend %d mask %d%d%d%d viewport %d,%d %dx%d pixel %u,%u,%u,%u",
+                 k, m, n, pipe, vprog, vok, fprog, fok, prog, vao, scissor, sc[0], sc[1], sc[2], sc[3], blend, cm[0], cm[1], cm[2], cm[3], vp[0], vp[1], vp[2], vp[3], px[0], px[1], px[2], px[3]);
+        }
+        if (k == 1 && g_blit_tex) {
+            // PEANUTS diagnostic: the texture the first UI quad samples, read on its own
+            __typeof__(&glGenFramebuffers) gf = (__typeof__(&glGenFramebuffers))sym("glGenFramebuffers");
+            __typeof__(&glDeleteFramebuffers) df = (__typeof__(&glDeleteFramebuffers))sym("glDeleteFramebuffers");
+            __typeof__(&glCheckFramebufferStatus) cf = (__typeof__(&glCheckFramebufferStatus))sym("glCheckFramebufferStatus");
+            __typeof__(&glBindFramebuffer) bf = (__typeof__(&glBindFramebuffer))sym("glBindFramebuffer");
+            __typeof__(&glFramebufferTexture2D) ft = (__typeof__(&glFramebufferTexture2D))sym("glFramebufferTexture2D");
+            if (gf && cf && bf && ft && gi) {
+                GLint rfbo = 0; gi(GL_READ_FRAMEBUFFER_BINDING, &rfbo);
+                GLuint fb = 0; gf(1, &fb);
+                bf(GL_READ_FRAMEBUFFER, fb);
+                ft(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_blit_tex, 0);
+                GLenum st = cf(GL_READ_FRAMEBUFFER);
+                unsigned char t[4] = {0};
+                if (st == GL_FRAMEBUFFER_COMPLETE) rp(g_blit_w / 2, g_blit_h / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, t);
+                bf(GL_READ_FRAMEBUFFER, (GLuint)rfbo);
+                if (df) df(1, &fb);
+                GLOG("the first quad's texture %u center: %u,%u,%u,%u (fbo status %#x)", g_blit_tex, t[0], t[1], t[2], t[3], st);
+            }
+        }
+    }
+}
+// PEANUTS diagnostic: the draws the engine may make instead (an instanced or range draw would leave the counters above at one a frame)
+HOOK(glDrawElementsInstanced, void, GLenum m, GLsizei n, GLenum t, const void *i, GLsizei p) {
+    REAL(glDrawElementsInstanced); if (!r_) return; FP_IN; r_(m, n, t, i, p); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) GLOG("glDrawElementsInstanced #%d (%d indices x%d)", k, n, p);
+}
+HOOK(glDrawArraysInstanced, void, GLenum m, GLint f, GLsizei n, GLsizei p) {
+    REAL(glDrawArraysInstanced); if (!r_) return; FP_IN; r_(m, f, n, p); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) GLOG("glDrawArraysInstanced #%d (%d vertices x%d)", k, n, p);
+}
+HOOK(glDrawRangeElements, void, GLenum m, GLuint a, GLuint b, GLsizei n, GLenum t, const void *i) {
+    REAL(glDrawRangeElements); if (!r_) return; FP_IN; r_(m, a, b, n, t, i); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 3 || !(k % 600)) GLOG("glDrawRangeElements #%d (%d indices)", k, n);
+}
+// PEANUTS diagnostic: the separable-program path the UI draws go through
+HOOK(glBindProgramPipeline, void, GLuint p) {
+    REAL(glBindProgramPipeline); if (!r_) return; FP_IN; r_(p); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 8) GLOG("glBindProgramPipeline #%d: pipeline %u", k, p);
+}
+HOOK(glUseProgramStages, void, GLuint p, GLbitfield st, GLuint prog) {
+    REAL(glUseProgramStages); if (!r_) return; FP_IN; r_(p, st, prog); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 10) GLOG("glUseProgramStages #%d: pipeline %u stages %#x program %u", k, p, st, prog);
+}
+HOOK(glProgramBinary, void, GLuint p, GLenum fmt, const void *d, GLsizei n) {
+    REAL(glProgramBinary); if (!r_) return; FP_IN; r_(p, fmt, d, n); FP_OUT;
+    __typeof__(&glGetProgramiv) gv = (__typeof__(&glGetProgramiv))sym("glGetProgramiv");
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    GLint ok = -1; if (gv) gv(p, 0x8B82, &ok);
+    if (k <= 8) GLOG("glProgramBinary #%d: program %u format %#x %d bytes, link status %d", k, p, fmt, n, ok);
+}
+HOOK(glGetProgramBinary, void, GLuint p, GLsizei n, GLsizei *len, GLenum *fmt, void *d) {
+    REAL(glGetProgramBinary); if (!r_) return; FP_IN; r_(p, n, len, fmt, d); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 5) GLOG("glGetProgramBinary #%d: program %u format %#x length %d", k, p, fmt ? *fmt : 0, len ? *len : 0);
+}
+HOOK(glProgramParameteri, void, GLuint p, GLenum pn, GLint v) {
+    REAL(glProgramParameteri); if (!r_) return; FP_IN; r_(p, pn, v); FP_OUT;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 6) GLOG("glProgramParameteri #%d: program %u %#x %d", k, p, pn, v);
 }
 
 // PEANUTS begin: the functions with more than two stack-passed arguments (vkg_wide_wrapped), each under its own name: an extension name the system lacks gets a null pointer
@@ -468,6 +766,36 @@ WIDE_COPYIMAGE(glCopyImageSubDataEXT)
 WIDE_COPYIMAGE(glCopyImageSubDataOES)
 // PEANUTS end
 
+// PEANUTS begin: desktop OpenGL and ES 2 extension names a title can link or ask for, served from the core ES functions (the system has no glClearDepth, and its EXT framebuffer
+// names are not guaranteed); a name the system has itself is still forwarded by the plain stubs
+HOOK(glClearDepth, void, double d) {
+    __typeof__(&glClearDepthf) f = (__typeof__(&glClearDepthf))sym("glClearDepthf");
+    if (!f) { GRED("glClearDepth: the system's OpenGL ES has no glClearDepthf"); return; }
+    FP_IN; f((GLfloat)d); FP_OUT;
+}
+HOOK(glDepthRange, void, double n, double f) {
+    __typeof__(&glDepthRangef) g = (__typeof__(&glDepthRangef))sym("glDepthRangef");
+    if (!g) { GRED("glDepthRange: the system's OpenGL ES has no glDepthRangef"); return; }
+    FP_IN; g((GLfloat)n, (GLfloat)f); FP_OUT;
+}
+#define HOOK_TO(fn, core, ret, params, args) HOOK(fn, ret, UNPAREN params) { static ret (*f_) params; if (!f_ && !(f_ = (ret (*) params)sym(core))) { GRED(#fn ": not in the system's OpenGL ES"); return (ret)0; } FP_IN; ret r_ = f_ args; FP_OUT; return r_; }
+#define HOOK_TOV(fn, core, params, args) HOOK(fn, void, UNPAREN params) { static void (*f_) params; if (!f_ && !(f_ = (void (*) params)sym(core))) { GRED(#fn ": not in the system's OpenGL ES"); return; } FP_IN; f_ args; FP_OUT; }
+HOOK_TOV(glClearTexImage, "glClearTexImage", (GLuint t, GLint l, GLenum f, GLenum ty, const void *p), (t, l, f, ty, p))
+// GL_EXT_framebuffer_object and GL_EXT_framebuffer_multisample under their EXT names
+HOOK_TOV(glGenFramebuffersEXT, "glGenFramebuffers", (GLsizei n, GLuint *f), (n, f))
+HOOK_TOV(glBindFramebufferEXT, "glBindFramebuffer", (GLenum t, GLuint f), (t, f))
+HOOK_TOV(glDeleteFramebuffersEXT, "glDeleteFramebuffers", (GLsizei n, const GLuint *f), (n, f))
+HOOK_TO(glCheckFramebufferStatusEXT, "glCheckFramebufferStatus", GLenum, (GLenum t), (t))
+HOOK_TOV(glFramebufferTexture2DEXT, "glFramebufferTexture2D", (GLenum t, GLenum a, GLenum tt, GLuint tex, GLint l), (t, a, tt, tex, l))
+HOOK_TOV(glFramebufferRenderbufferEXT, "glFramebufferRenderbuffer", (GLenum t, GLenum a, GLenum rt, GLuint r), (t, a, rt, r))
+HOOK_TOV(glGenRenderbuffersEXT, "glGenRenderbuffers", (GLsizei n, GLuint *r), (n, r))
+HOOK_TOV(glBindRenderbufferEXT, "glBindRenderbuffer", (GLenum t, GLuint r), (t, r))
+HOOK_TOV(glDeleteRenderbuffersEXT, "glDeleteRenderbuffers", (GLsizei n, const GLuint *r), (n, r))
+HOOK_TOV(glRenderbufferStorageEXT, "glRenderbufferStorage", (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
+HOOK_TOV(glRenderbufferStorageMultisampleEXT, "glRenderbufferStorageMultisample", (GLenum t, GLsizei s, GLenum f, GLsizei w, GLsizei h), (t, s, f, w, h))
+HOOK_TOV(glGenerateMipmapEXT, "glGenerateMipmap", (GLenum t), (t))
+// PEANUTS end
+
 // The rest of the functions the game calls, forwarded as they are
 FWDV(glActiveTexture, (GLenum t), (t))
 FWDV(glAttachShader, (GLuint p, GLuint s), (p, s))
@@ -481,11 +809,15 @@ FWDV(glBlendFunc, (GLenum s, GLenum d), (s, d))
 FWDV(glBlendFuncSeparate, (GLenum a, GLenum b, GLenum c, GLenum d), (a, b, c, d))
 FWDV(glBufferData, (GLenum t, GLsizeiptr n, const void *p, GLenum u), (t, n, p, u))
 FWDV(glBufferSubData, (GLenum t, GLintptr o, GLsizeiptr n, const void *p), (t, o, n, p))
-FWD(GLenum, glCheckFramebufferStatus, (GLenum t), (t))
-FWDV(glClear, (GLbitfield m), (m))
+HOOK(glCheckFramebufferStatus, GLenum, GLenum t) {
+    REAL(glCheckFramebufferStatus); if (!r_) return GL_FRAMEBUFFER_COMPLETE;
+    GLenum s = r_(t);
+    static _Atomic int warned;
+    if (s != GL_FRAMEBUFFER_COMPLETE && atomic_fetch_add(&warned, 1) < 4) GRED("glCheckFramebufferStatus: incomplete (%#x)", s);
+    return s;
+}
 FWDV(glClearColor, (GLfloat r, GLfloat g, GLfloat b, GLfloat a), (r, g, b, a))
 FWDV(glColorMask, (uint32_t r, uint32_t g, uint32_t b, uint32_t a), (r, g, b, a))
-FWDV(glCompileShader, (GLuint s), (s))
 FWD(GLuint, glCreateProgram, (void), ())
 FWD(GLuint, glCreateShader, (GLenum t), (t))
 FWDV(glDeleteBuffers, (GLsizei n, const GLuint *b), (n, b))
@@ -496,13 +828,13 @@ FWDV(glDepthFunc, (GLenum f), (f))
 FWDV(glDepthMask, (uint32_t f), (f))
 FWDV(glDisable, (GLenum c), (c))
 FWDV(glDisableVertexAttribArray, (GLuint i), (i))
-FWDV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
-FWDV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const void *i), (m, n, t, i))
 FWDV(glEnable, (GLenum c), (c))
 FWDV(glEnableVertexAttribArray, (GLuint i), (i))
 FWD(GLsync, glFenceSync, (GLenum c, GLbitfield f), (c, f))
 FWDV(glFinish, (void), ())
 FWDV(glFlush, (void), ())
+// PEANUTS: direct OpenGL imports (a title can link a GL function instead of requesting it through eglGetProcAddress)
+FWDV(glFrontFace, (GLenum mode), (mode))
 FWDV(glFramebufferRenderbuffer, (GLenum t, GLenum a, GLenum rt, GLuint r), (t, a, rt, r))
 FWDV(glGenBuffers, (GLsizei n, GLuint *b), (n, b))
 FWDV(glGenFramebuffers, (GLsizei n, GLuint *f), (n, f))
@@ -510,9 +842,22 @@ FWDV(glGenRenderbuffers, (GLsizei n, GLuint *r), (n, r))
 FWDV(glGenTextures, (GLsizei n, GLuint *t), (n, t))
 FWDV(glGenerateMipmap, (GLenum t), (t))
 FWDV(glGetActiveUniform, (GLuint p, GLuint i, GLsizei n, GLsizei *len, GLint *sz, GLenum *ty, GLchar *name), (p, i, n, len, sz, ty, name))
+FWD(GLint, glGetAttribLocation, (GLuint p, const GLchar *n), (p, n))   // PEANUTS: direct OpenGL imports
 FWDV(glGetFloatv, (GLenum p, GLfloat *v), (p, v))
 FWDV(glGetFramebufferAttachmentParameteriv, (GLenum t, GLenum a, GLenum p, GLint *v), (t, a, p, v))
-FWDV(glGetIntegerv, (GLenum p, GLint *v), (p, v))
+// PEANUTS diagnostic: what the engine asks about program-binary caches and its GL version, once per name
+HOOK(glGetIntegerv, void, GLenum p, GLint *v) {
+    REAL(glGetIntegerv); if (!r_) return;
+    FP_IN; r_(p, v); FP_OUT;
+    if (p == 0x87FE || p == 0x87FF || p == 0x8DF8 || p == 0x8DF9 || p == 0x821B || p == 0x821C) {
+        static GLenum seen[16]; static int nseen; int fresh = 0;
+        pthread_mutex_lock(&g_mu);
+        int i = 0; for (; i < nseen; i++) if (seen[i] == p) break;
+        if (i == nseen && nseen < 16) { seen[nseen++] = p; fresh = 1; }
+        pthread_mutex_unlock(&g_mu);
+        if (fresh) GLOG("glGetIntegerv %#x: %d", p, v ? *v : -1);
+    }
+}
 FWDV(glGetProgramInfoLog, (GLuint p, GLsizei n, GLsizei *len, GLchar *log), (p, n, len, log))
 FWDV(glGetProgramiv, (GLuint p, GLenum q, GLint *v), (p, q, v))
 FWDV(glGetRenderbufferParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
@@ -524,19 +869,44 @@ FWD(GLint, glGetUniformLocation, (GLuint p, const GLchar *n), (p, n))
 FWD(GLboolean, glIsFramebuffer, (GLuint f), (f))
 FWD(GLboolean, glIsProgram, (GLuint p), (p))
 FWD(GLboolean, glIsRenderbuffer, (GLuint r), (r))
-FWDV(glLinkProgram, (GLuint p), (p))
 FWDV(glPixelStorei, (GLenum p, GLint v), (p, v))
 FWDV(glReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p), (x, y, w, h, f, t, p))
 FWDV(glReleaseShaderCompiler, (void), ())
-FWDV(glRenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
+HOOK(glRenderbufferStorage, void, GLenum t, GLenum f, GLsizei w, GLsizei h) {
+    REAL(glRenderbufferStorage); if (!r_) return; GLint ef = es_ifmt((GLint)f);
+    take_error(); FP_IN; r_(t, (GLenum)ef, w, h); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    trace_fmt("glRenderbufferStorage", f, 0, 0, w, h);
+    if (e) { static uint32_t seen; if (seen != f) { seen = f; GRED("glRenderbufferStorage %#x: GL error %#x", f, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glScissor, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
-FWDV(glShaderSource, (GLuint s, GLsizei n, const GLchar *const *src, const GLint *len), (s, n, src, len))
+// PEANUTS diagnostic: the source the engine compiles (the first lines name its GLSL version)
+HOOK(glShaderSource, void, GLuint s, GLsizei n, const GLchar *const *src, const GLint *len) {
+    REAL(glShaderSource); if (!r_) return;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 4 && n > 0 && src && src[0]) {
+        int L = len && len[0] > 0 ? len[0] : 100; if (L > 100) L = 100;
+        char line[101]; memcpy(line, src[0], (size_t)L); line[L] = 0;
+        for (char *q = line; *q; q++) if (*q == '\n' || *q == '\r' || *q == '\t') *q = ' ';
+        GLOG("glShaderSource #%d: shader %u, %d source(s), starts \"%s\"", k, s, n, line);
+    }
+    FP_IN; r_(s, n, src, len); FP_OUT;
+}
 FWDV(glStencilFunc, (GLenum f, GLint r, GLuint m), (f, r, m))
 FWDV(glStencilMask, (GLuint m), (m))
 FWDV(glStencilOp, (GLenum a, GLenum b, GLenum c), (a, b, c))
-FWDV(glTexImage2D, (GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p), (t, l, ifmt, w, h, b, f, ty, p))
+HOOK(glTexImage2D, void, GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p) {
+    REAL(glTexImage2D); if (!r_) return; GLint ef = es_ifmt(ifmt);
+    take_error(); FP_IN; r_(t, l, ef, w, h, b, f, ty, p); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    trace_fmt("glTexImage2D", (uint32_t)ifmt, f, ty, w, h);
+    if (e) { static uint32_t seen; if (seen != (uint32_t)ifmt) { seen = (uint32_t)ifmt; GRED("glTexImage2D %#x / %#x / %#x: GL error %#x", ifmt, f, ty, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glTexParameteri, (GLenum t, GLenum p, GLint v), (t, p, v))
-FWDV(glTexStorage2D, (GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h), (t, l, f, w, h))
+HOOK(glTexStorage2D, void, GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h) {
+    REAL(glTexStorage2D); if (!r_) return; GLenum ef = (GLenum)es_ifmt((GLint)f);
+    take_error(); FP_IN; r_(t, l, ef, w, h); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    trace_fmt("glTexStorage2D", f, 0, 0, w, h);
+    if (e) { static uint32_t seen; if (seen != f) { seen = f; GRED("glTexStorage2D %#x: GL error %#x", f, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glTexSubImage2D, (GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *p), (t, l, x, y, w, h, f, ty, p))
 FWDV(glUniform1f, (GLint l, GLfloat a), (l, a))
 FWDV(glUniform1fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
@@ -544,10 +914,20 @@ FWDV(glUniform1i, (GLint l, GLint a), (l, a))
 FWDV(glUniform1iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))
 FWDV(glUniform2f, (GLint l, GLfloat a, GLfloat b), (l, a, b))
 FWDV(glUniform2fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform2iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniform3fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform3iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniform4fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform4iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
+FWDV(glUniformMatrix2fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))   // PEANUTS: direct OpenGL imports
+FWDV(glUniformMatrix3fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniformMatrix4fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))
-FWDV(glUseProgram, (GLuint p), (p))
+HOOK(glUseProgram, void, GLuint p) {
+    REAL(glUseProgram); if (!r_) return;
+    static _Atomic int c; int k = atomic_fetch_add(&c, 1) + 1;
+    if (k <= 20) GLOG("glUseProgram #%d: program %u", k, p);
+    FP_IN; r_(p); FP_OUT;
+}
 FWDV(glVertexAttribPointer, (GLuint i, GLint sz, GLenum t, uint32_t norm, GLsizei st, const void *p), (i, sz, t, norm, st, p))
 FWDV(glViewport, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
 
@@ -558,7 +938,7 @@ FWDV(glViewport, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
 // glDrawRangeElements, glDispatchCompute) and inside glProgramBinary. The entry keeps the caller's two stack slots at its own sp for dm_bigstack_enter (a 9th and 10th integer
 // argument), sets FPCR 0 unless DM_VK_GUEST_FPCR=1 (vka_gl_fwd_fp), calls the function through the big host stack and puts the caller's FPCR back; x0 / d0-d3 come back untouched.
 // A function with more than two stack-passed arguments cannot come this way (fwd_wide below)
-#define NFWD 512
+#define NFWD 2048
 void *vka_gl_fwd[NFWD] __attribute__((visibility("hidden")));
 int vka_gl_fwd_fp __attribute__((visibility("hidden")));   // 1: the stubs set the host's FPCR around the call (set before the first stub is handed out)
 extern const char vka_gl_fwd_stubs[];   // 8 bytes a stub: mov x9, #k; b vka_gl_fwd_entry
@@ -573,7 +953,7 @@ __asm__(".text\n.p2align 2\n" PLAT_ASM_SYM(vka_gl_fwd_entry) ":\n"
         "    mrs x9, fpcr\n    cmp x9, x19\n    b.eq 2f\n    msr fpcr, x19\n"
         "2:  ldr x19, [sp, #16]\n    ldp x29, x30, [sp, #32]\n    add sp, sp, #48\n    ret\n"
         ".p2align 3\n.globl " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_HIDDEN " " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_SYM(vka_gl_fwd_stubs) ":\n"
-        ".set vka_gl_fwd_k, 0\n.rept 512\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
+        ".set vka_gl_fwd_k, 0\n.rept 2048\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
 // The OpenGL ES 3.2 functions and extensions with more than two stack-passed arguments, which the stub cannot carry (vka_glattr.h): the wrapped ones are served above, and reach
 // this only when the system lacks them; the others get a null pointer   // PEANUTS: the table moved to vka_glattr.h, its wrapped names served by WIDE
 static int fwd_wide(const char *name) { return vkg_wide_is_refused(name); }
@@ -595,13 +975,14 @@ static void *fwd_of(const char *name) {   // caller holds g_mu
 HOOK(eglGetProcAddress, void *, const char *name) {
     static const hle_ent *sec; static unsigned long sz; static int asked, wrapped, plain, missing;
     if (!sec) sec = (const hle_ent *)plat_table("swhle", &sz);
-    void *fn = NULL; int gl = name && name[0] == 'g' && name[1] == 'l';
-    if (gl) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
+    // PEANUTS: egl* names too (a title may look an extension's entry point up this way), then gl* names
+    void *fn = NULL; int gl = name && name[0] == 'g' && name[1] == 'l', egl = name && !strncmp(name, "egl", 3);
+    if (gl || egl) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
     pthread_mutex_lock(&g_mu);
     asked++;
     if (fn && vkg_wide_is_wrapped(name)) { FP_IN; if (!sym(name)) fn = NULL; FP_OUT; }   // PEANUTS: a wide wrapper serves only a name the system has (an extension's null pointer says it is absent)
     if (fn) wrapped++;
-    else if (gl) { FP_IN; fn = fwd_of(name); FP_OUT; if (fn) plain++; else missing++; }
+    else if (gl || egl) { FP_IN; fn = fwd_of(name); FP_OUT; if (fn) plain++; else missing++; }
     if (asked % 128 == 0) GLOG("eglGetProcAddress: %d names asked: %d wrapped, %d forwarded as they are, %d the system's OpenGL ES lacks (null)", asked, wrapped, plain, missing);
     pthread_mutex_unlock(&g_mu);
     return fn;
