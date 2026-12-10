@@ -22,16 +22,30 @@ Nippon Ichi's dungeon RPG on PhyreEngine draws through the console's OpenGL driv
 
 ## Status
 
-- Boots, audio runs and the game presents frames, but the picture is black (open).
-- Found: at start-up the engine loads eight precompiled program binaries with
-  `glProgramBinary` (format `0x8e21`, the console driver's own); the phone's driver
-  rejects them (`GL_LINK_STATUS` false), and the draw calls then run with no program or
-  pipeline bound. The UI still submits about 600 quads a frame.
-- Rendering goes through the phone's system OpenGL ES (Adreno) with the host's EGL
-  window surface; NVN and Turnip are not involved.
+- **Resolved: black picture after startup.** At start-up (`main+0x5bee74..0x5bf754`)
+  PhyreEngine unconditionally iterates over the pre-baked NVIDIA console program binaries
+  packed in `data.dat` (`CacheOutput/<hash>_<fmt>.cach`, format `0x8e21`), calls
+  `glCreateProgram` + `glProgramBinary` (`main+0x5bf5c8`) without checking
+  `GL_LINK_STATUS`, `glGetError`, or driver extensions, and inserts every unlinked
+  program into its global cache map (`0xaa48c0`). Later shader setup (`main+0x6e12a0`)
+  hits that map and skips its own GLSL compilation path (`main+0x6e13d8 -> 0x6da058`).
+  - `patches.py` skips the preload loop with a single-instruction cut at `main+0x5beea8`
+    (`b.eq #0x5bf754` → `b #0x5bf754`), keeping the cache map empty so every shader
+    compiles and links from the 945 `#version 300 es` GLSL sources in `data.dat`.
+  - `dm/gfx/vk_android/vka_gl.c` (`vka_glattr.h` `vkg_sanitize_glsl`) adapts the console
+    GLSL sources at `glShaderSource`: `#extension GL_NV_gpu_shader5 : require` (942
+    shaders) becomes `#extension GL_EXT_gpu_shader5 : enable`, and the 3 MRT depth-of-field
+    fragment shaders (`RenderDoFPSHorizontal` / `RenderDoFPSVertical`) that write
+    `gl_FragData[0..1]` under `#version 300 es` are rewritten to
+    `layout(location=0) out vec4 _vkg_fd[2];`. All 945/945 shaders pass
+    `glslangValidator`.
+- Verified on an AYN Thor (Android 13, system OpenGL ES 3.2 on Adreno 740): renders at
+  1920x1080 with audio, reaches the Chinese title screen and enters New Game (opening
+  prologue and system save commit) with zero GL errors; NVN and Turnip are not involved.
 
 ## Found on this game
 
-- Android titles that render through EGL/GL: the host's EGL window surface, the direct
-  OpenGL import forwards, and the desktop-GL translations in
-  `dm/gfx/vk_android/vka_gl.c`.
+- Android titles that render through EGL/GL: the host's EGL window surface, direct OpenGL
+  import forwards, desktop-GL translations, GLSL ES source adaptation
+  (`vkg_sanitize_glsl`), program-binary extension/format hiding in
+  `dm/gfx/vk_android/vka_gl.c`, and first-frame overlay dismissal in `GameActivity.java`.
