@@ -492,6 +492,14 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Open:** a copy recorded in the same submission that places its parts still runs before the join (one 4 MiB copy while LEGO CITY UNDERCOVER's first level loads).
 - **Found on:** [LEGO CITY UNDERCOVER](../../dm/games/010085500130A000/README.md#resolved) (its whole GPU heap is one 2 GiB pool): 1 MiB uploads asked for 272 MiB across 13 parts, and every frame was black until this.
 
+### A uniform buffer in a pool's unplaced granule is bound as a copy (Android)
+
+- **Symptom:** nothing wrong on screen, and one line a run: `[RED] vk: uniform buffer at <addr> is not in placed guest RAM: bound as a copy of the CPU's bytes`, with the next summary line counting many of them (`[RED] vk: guest memory that is not placed, since the last line (in all): … <n> (<n>) uniform buffers bound as copies, …`).
+- **Cause:** a pool of 1 GiB or more is placed by 16 MiB granules ([Large pools placed whole for one buffer in them](#large-pools-placed-whole-for-one-buffer-in-them-android)), and a granule becomes placed only when the GPU is given an address in it. A game whose uniform buffers sit in a heap it writes on the CPU and never makes a GPU buffer in binds addresses that are in no placed segment, so `vka_gpu_addr_run` finds no run there and the descriptor takes a scratch copy of the guest bytes (`vka_draw.c` `ubo_desc`): the data is the game's own, the buffer is only not the GPU's placed memory. A storage buffer or an index buffer in the same granule is the failure to watch for — those skip the draw, with their own line and a count in the same summary.
+- **Fix:** none needed; the copy is the fallback the replay is built around (`uniform buffers … go by runs and still work`, [above](#a-range-given-to-the-gpu-across-two-placed-parts-of-a-pool-android)). Placing the granule for it would commit device memory for data the GPU is never given as a buffer.
+- **Open:** what each copy costs is not measured (a scratch copy and a CPU read of the bytes per binding).
+- **Found on:** [Paper Mario: The Origami King](../../dm/games/0100A3900C3E2000/README.md#tested-on-android) (v65536, AYN Thor, Turnip): 1,480 in one window at frame 7,271, where its heap had just mapped 2.30 GB of the alias region; the replay recorded 3 ms a frame through it and the frames around it were right.
+
 ### A log line inside a placed-memory swap stops every thread (Android)
 
 - **Symptom:** on the phone a game stops for good, not crashed: no more frames, and the log stops in the middle of the frame statistics (no audio lines, no control lines, no watchdog line either).
