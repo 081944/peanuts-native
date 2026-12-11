@@ -1,0 +1,13 @@
+{
+  "title_id": "010043D00BA32000",
+  "language": "zh-Hant",
+  "game": "/sdcard/Games/Yomawari12/010043D00BA32000",
+  "pack": "/sdcard/Games/Yomawari12/android-pack",
+  "save": "/sdcard/Games/Yomawari12/save/yomawari",
+  "run": true,
+  "skip_driver_prompt": true,
+  "env": {
+    "DM_PATCH_VARIANT": "yomawari"
+  },
+  "companion": ""
+}

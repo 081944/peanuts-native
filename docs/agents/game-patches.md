@@ -133,6 +133,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [The Legend of Zelda: Tears of the Kingdom](#the-legend-of-zelda-tears-of-the-kingdom) | 0 | 0 | 9 | 0 | 1 | `build` → `game` ×2 |
 | [Xenoblade Chronicles 3](#xenoblade-chronicles-3) | 6 | 0 | 0 | 0 | 0 | `build` → `game` |
 | [Xenoblade Chronicles X: Definitive Edition](#xenoblade-chronicles-x-definitive-edition) | 0 | 0 | 0 | 1 | 0 | `game` |
+| [Yomawari & Shin Yomawari](#yomawari--shin-yomawari) | 0 | 0 | 0 | 0 | 0 | `build` |
 
 ## Games
 
@@ -1444,6 +1445,13 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`game`**, address space, at goal, checked: both complete functions and their callees in base 1.0.0 and update 1.0.1; forged-build rewrite byte-identical; 1.0.1 opening-field gameplay with the iPhone alias size, first arena 95 MB committed: malloc region 60 GB → 4 GB and its first arena. Monolith's allocator calls nn::os directly; its sizes span two functions matched atomically. The 512 MB first arena is sized for this game; an engine rule needs shared-layout proof and dynamic sizing
 
 - **function-matched** (`main` of builds without CUTS): Monolith malloc region and first arena: 2 functions, 6 cuts
+
+### Yomawari & Shin Yomawari
+
+[Yomawari & Shin Yomawari](../../dm/games/010043D00BA32000/README.md), `010043D00BA32000`, [patches.py](../../dm/games/010043D00BA32000/patches.py).
+
+- **`build`**, runtime, at goal, judgement: the collection's two games as APKs (VARIANT_CUTS['yomawari'] / ['shin'], game.tsv's two variant rows). One application and one title ID hold both games; the launcher's menu is the only place that picks one, and an APK of its own has to start that game without a menu
+
 
 ## SDK cuts
 

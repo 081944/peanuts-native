@@ -1,0 +1,9 @@
+{
+  "slug": "shinyomawari",
+  "label": "Yomawari: Midnight Shadows",
+  "icon": "ic_yomawari",
+  "game": "/sdcard/Games/Yomawari12/010043D00BA32000",
+  "pack": "/sdcard/Games/Yomawari12/android-pack",
+  "save": "/sdcard/Games/Yomawari12/save/shin",
+  "pack_engine": "fake"
+}
