@@ -2647,6 +2647,12 @@ def raw_shaders(d, label, known=()):
                 found.append((st, code, k))
                 if chosen: break
         if not chosen and len(found) != 1: found = []   # both neighbours pass the checks, so which one the control section owns stays unknown
+        # PEANUTS(upstream-candidate): a code area right at the control section's end, not 16-byte aligned (Yomawari & Shin Yomawari's main: 47 programs), taken only
+        # when neither neighbour does, so a game whose programs the rules above already take keeps them
+        end = c + nctl
+        if not found and c not in code_of and end != neigh[0] and 0 <= end and end + n <= len(d) and CTL_MAGIC not in d[end:end + n]:
+            code = d[end:end + n]; st = glslc_stage(ctl, code)
+            if st and not check(label, st, ctl, code): found = [(st, code, end)]
         for st, code, k in found: out.append((f'{label}#RAW@{c:#x}', st, ctl, code)); taken += [(c, c + nctl), (k, k + n)]; why = None
         if why: print(f'[RED] {label} control section @{c:#x}: {why}; left out', flush=True)
     for c in raws:
@@ -2658,6 +2664,11 @@ def raw_shaders(d, label, known=()):
             if not 0 <= k or k + n > len(d) or CTL_MAGIC in d[k:k + n]: continue
             code = d[k:k + n]; st = glslc_stage(ctl, code)
             if st and not check(label, st, ctl, code): found.append((st, code, k))
+        if not found:
+            k = c + nctl   # PEANUTS(upstream-candidate): and right at the control section's end, not 16-byte aligned, when neither neighbour passes
+            if 0 <= k and k + n <= len(d) and CTL_MAGIC not in d[k:k + n]:
+                code = d[k:k + n]; st = glslc_stage(ctl, code)
+                if st and not check(label, st, ctl, code): found = [(st, code, k)]
         if len(found) != 1: continue   # no neighbour passes, or both do: taken only when exactly one passes, as for an aligned control section, and left out in silence
         st, code, k = found[0]
         out.append((f'{label}#RAW@{c:#x}', st, ctl, code)); taken += [(c, c + nctl), (k, k + n)]
@@ -3597,14 +3608,16 @@ def adjacent_programs(d, label):
         c = m.start()
         if c & 3 or c + 0x708 > len(d): continue
         nctl = struct.unpack_from('<I', d, c + 0x20)[0]
-        a = (c + nctl + 15) & ~15
-        if not 0x760 <= nctl or a + 4 > len(d) or d[a:a + 4] not in (GFX_MAGIC, CS_MAGIC): continue
+        if not 0x760 <= nctl: continue
         ncode = struct.unpack_from('<I', d, c + 0x704)[0]
-        if ncode < 0x34 or a + ncode > len(d): continue
-        ctl, code = d[c:c + nctl], d[a:a + ncode]
-        st = sph_stage(code)
-        if not st or check(label, st, ctl, code): continue
-        out.append((f'{label}#ADJ@{c:#x}', st, ctl, code))
+        if ncode < 0x34: continue
+        found = None
+        for a in ((c + nctl + 15) & ~15, c + nctl):   # PEANUTS(upstream-candidate): also at the control section's end, not 16-byte aligned (Yomawari & Shin Yomawari's NROs)
+            if a + 4 > len(d) or d[a:a + 4] not in (GFX_MAGIC, CS_MAGIC) or a + ncode > len(d): continue
+            ctl, code = d[c:c + nctl], d[a:a + ncode]
+            st = sph_stage(code)
+            if st and not check(label, st, ctl, code): found = (st, ctl, code); break
+        if found: out.append((f'{label}#ADJ@{c:#x}', *found))
     return out
 
 def unity_program(code, where, stage=None):

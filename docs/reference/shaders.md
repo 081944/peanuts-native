@@ -2150,6 +2150,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** the split's last line counts them (`shaders: 221 (geometry 1, pixel 159, vertex 61); sources main 207, romfs 14`), the library holds the key, and the next run's log has no `is not in the shader library` line for it.
 - **Found on:** [Yomawari 3](../../dm/games/01007730185E4000/README.md) (01007730185E4000), the title and menu effects.
 
+### A code area at the control section's end, not 16-byte aligned (Android)
+
+- **Symptom:** the split finds no shaders at all in a game whose programs are all there: no `[RED]` line about them, `shaders: 0`, and no shader the game draws is in the library.
+- **Cause:** both readers looked for a program's code area at the next 16 bytes after its control section (`(c + nctl + 15) & ~15`). These controls are 0x848 bytes long, and the code area sits right at their end, `c + nctl`, 8 bytes off the aligned position: the launcher's `main` (47 programs) and both game NROs (18 and 20). `raw_shaders` was not rescued either: the code builds no address into the code area (no `adrp`/`add` pair to pair it by).
+- **Fix:** both readers take `c + nctl` as well: `adjacent_programs` after the 16-byte-aligned position, and `raw_shaders` only when neither the aligned position nor the one before passes the same `check`, so a program the existing rules already take keeps its pairing.
+- **Check:** `shaders: 85 (geometry 1, pixel 60, vertex 24); sources main 47, romfs 38`, and the runs log no `is not in the shader library`.
+- **Found on:** [Yomawari & Shin Yomawari](../../dm/games/010043D00BA32000/README.md) (010043D00BA32000), the collection's launcher and both games.
+
 <!-- PEANUTS end -->
 
 ## Optional page candidates for compute-mesh raw loads

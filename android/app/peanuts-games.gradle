@@ -1,4 +1,6 @@
 // PEANUTS per-game APK: -PnxAutoGame=<title ID> adds that game's assets and resources from android/games/<title ID>.
+// -PnxGameApk=<name> builds another APK of the same title from android/games/<title ID>/<name>/ (its own config.json and assets;
+// the title's res/ is shared, so its icon names work there too). A title that is more than one game gets one such folder per APK.
 // Kept out of build.gradle's own logic so a later merge of peanuts-native only touches the apply line at its end.
 def nxAutoGame = providers.gradleProperty('nxAutoGame').getOrElse('')
 if (nxAutoGame) {
@@ -7,16 +9,30 @@ if (nxAutoGame) {
     def gameDir = file("../games/$nxAutoGame")
     if (!gameDir.isDirectory())
         throw new GradleException("nxAutoGame: $gameDir is missing (make android/games/$nxAutoGame)")
-    def assets = new File(gameDir, 'assets')
+    def nxGameApk = providers.gradleProperty('nxGameApk').getOrElse('')
+    def apkDir = nxGameApk ? new File(gameDir, nxGameApk) : gameDir
+    if (!apkDir.isDirectory())
+        throw new GradleException("nxGameApk: $apkDir is missing (make android/games/$nxAutoGame/$nxGameApk)")
+    def assets = new File(apkDir, 'assets')   // a variant's own assets replace the title's, so peanuts-auto.json is not merged twice
     if (assets.isDirectory())
         android.sourceSets.main.assets.srcDir(assets)
     def res = new File(gameDir, 'res')
     if (res.isDirectory())
         android.sourceSets.main.res.srcDirs += res
+    if (apkDir != gameDir) {
+        def apkRes = new File(apkDir, 'res')
+        if (apkRes.isDirectory())
+            android.sourceSets.main.res.srcDirs += apkRes
+    }
     def java = new File(gameDir, 'java')
     if (java.isDirectory())
         android.sourceSets.main.java.srcDir(java)
-    def config = new File(gameDir, 'config.json')
+    if (apkDir != gameDir) {
+        def apkJava = new File(apkDir, 'java')
+        if (apkJava.isDirectory())
+            android.sourceSets.main.java.srcDir(apkJava)
+    }
+    def config = new File(apkDir, 'config.json')
     if (config.isFile()) {
         def icon = new groovy.json.JsonSlurper().parse(config).icon
         if (icon) {
