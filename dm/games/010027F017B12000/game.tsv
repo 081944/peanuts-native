@@ -40,8 +40,13 @@ app_pool	0xCD500000
 depth_mode	zero
 
 # ---- Frame rate ----
-# The game asks for present interval 2 (30 fps) and this main has neither a frame step nor an engine frame limit for the host to write, so the profile offers
-# no rate and the launcher leaves the game's own interval alone (log: "present cap 60 fps not applied")
+# 60 fps (30 on the Switch): the game asks for present interval 2, which display mode ignores, and nothing else in Unity holds it at 30 (a full 60.0 fps at
+# interval 1 with the pin or with DM_PRESENT_INTERVAL=display alone, so there is no engine-side 30 cap to write). Its animations follow the time that really passed
+# (Unity's deltaTime; the PC version runs uncapped): from the same save the pan up to the table and the hand framing match at 30 and 60 fps
+present_interval	display
+fps_limit	60
+fps_limit_max	60
+fps_limit_min	30
 
 # ---- Shader split ----
 # everything is under Data/: the player's serialized files and the StreamingAssets bundles

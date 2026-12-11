@@ -9,6 +9,7 @@ Update 1.41.2 (v196608) over the base game, SDK 14.3.0. Unity 2019.4.39f1 IL2CPP
 | `sys_resource 0x1000000` | [`game.tsv`](game.tsv) | the NPDM's 16 MB of system resource: virtual address memory |
 | 5 GB guest layout with the hardware pool: `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the block of the other Unity games with virtual address memory; the run maps 1.26 GB and stays inside it ([Memory](#memory)) |
 | `depth_mode zero` | `game.tsv` | the build logs `depth mode near=0`, so the pipeline bases made before the game runs take the `main0_z` vertex entries |
+| `present_interval display`, `fps_limit 60`, caps 30 to 60 | `game.tsv` | the game asks for present interval 2, the only thing holding it at 30 fps; with display pacing it runs 60 ([Frame rate](#frame-rate)) |
 | `shader_groups /Data/=data` | `game.tsv` | everything is under `Data/`: the player's serialized files and the `StreamingAssets` bundles |
 | No `pad_layout` (the 2D default) | `game.tsv` | the pad and the left stick move the menu selection and the in-game camera, A confirms and B goes back |
 | SDK-wide cuts of `sdk` (`AddressRegionManager`: node area 1 GB → 62 MB, region alignment 4 MB / 32 MB / 1 GB → 2 MB) | `dm/tools/sdk_patches.py` `MATCH_CUTS`, `sdk` build `2aef2cff…` | the rules every SDK 14 build takes; both apply here by function match |
@@ -28,9 +29,9 @@ Update 1.41.2 (v196608) over the base game, SDK 14.3.0. Unity 2019.4.39f1 IL2CPP
 
 ## Frame rate
 
-- 30 fps, as on the Switch: the game asks for present interval 2, and every 5-second pace window of the run reads `interval 2 100 %`. Frame time p50 33.33 ms, p95 33.97 ms, max 42 ms (pipeline compiles), GPU busy p50 6.3 ms.
-- The launcher's 60 fps cap does not reach it: the log's `present cap 60 fps not applied: this main has neither a frame step nor an engine frame limit the host writes that fixes the rate`. The profile offers no frame-rate keys, so the launcher leaves the game's own interval alone.
-- Not tried: a build-gated interval rewrite for 60 fps, and whether the game's animations and timing hold there.
+- 60 fps, not the Switch's 30: the game asks for present interval 2, which `present_interval display` ignores, and nothing else holds it at 30 — with the interval pinned (or `DM_PRESENT_INTERVAL=display` alone) the run is a steady 60.0 fps at interval 1, so there is no engine-side 30 cap to write. Measured: 60.0–60.1 fps, frame time p50 16.7 ms, GPU busy p50 4.8–6.2 ms with 28 to 125 draws.
+- Its animations follow the time that really passed (Unity's `deltaTime`; the PC version runs uncapped): from the same save, the view before the pan, the hand framing and the board reached by a 0.4 s stick hold match at 30 and 60 fps screenshot for screenshot, as on [Monster Train 2](../010051701FB46000/README.md#frame-rate).
+- The profile sets `fps_limit 60` with caps 30 to 60 (`fps_limit_max 60`, `fps_limit_min 30`).
 
 ## Tested on Android
 
@@ -38,7 +39,7 @@ The test app with this profile only (`android/games/010027F017B12000`), the pack
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|
-| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | a new save, played with scripted input for about 20 minutes: the title, the menu (Chinese), a new game's opening and the first card game — dialogue, the hand with a wolf card, the eight table slots and the camera — at 30.0 fps with 109 graphics + 58 compute pipelines, 0 failed, footprint 1.51 GB typical and 1.57 GB peak, thermal status 0, no crash and no `[RED]` line but the host's Metal counter stubs |
+| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | a save played with scripted input for about 20 minutes: the title, the menu (Chinese), a new game's opening and the first card game — dialogue, the hand with a wolf card, the eight table slots and the camera — at the game's own 30.0 fps (interval 2) first, and at 60.0–60.1 fps (interval 1) with `present_interval display`; 109 and 64 graphics + 58 compute pipelines, 0 failed, footprint 1.51 GB typical and 1.57 GB peak, thermal status 0, no crash and no `[RED]` line but the host's Metal counter stubs |
 
 - Input was the scripted `ctl.txt` (d-pad, left stick, A and B); a physical pad and the touch screen were not used.
 - Sound: one `AudioOut` (AAudio, 48 kHz stereo) with 2 underruns in the first 2,000 device callbacks (35 ms zero-padded at startup) and none after; nobody has listened to it yet.
@@ -52,9 +53,9 @@ The test app with this profile only (`android/games/010027F017B12000`), the pack
 ## Open
 
 - Only one device and driver, and only the first card game: later chapters, the map, the cabins and the ends are not played.
-- The alias region reached +3.76 GB of 4.38 GB with 1.26 GB mapped; watch the `[mem] alias region mapped up to` lines on longer runs before trusting the 5 GB block on a smaller device.
+- The alias region is the one thing to watch: at 30 fps it reached +3.76 GB of 4.38 GB with 1.26 GB mapped, and at 60 fps at the card table's hand view +4.26 GB with 2.25 GB mapped — 0.12 GB of headroom. Compare the `[mem] alias region mapped up to` lines on later chapters before trusting the 5 GB block on a smaller device; if it overflows, a smaller `mem_alias` or the pool is the place to look.
 - The first press of `A` on `新游戏` did not leave the menu in this run; `继续` (the save the game had just written) did. Whether that is the game's own flow or an input edge the scripted path missed is not settled.
-- 60 fps: the game's interval paces the presents; an interval rewrite is not reviewed.
+- 60 fps is verified in the opening and the first card game only; scenes with more going on (the map, later cabins) are unmeasured, and a 120 Hz panel is untested (display mode would offer 120).
 - Sound is unverified by ear, and the touch screen is untested.
 
 ## Found on this game
