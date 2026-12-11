@@ -1,0 +1,9 @@
+{
+  "slug": "hollowknight",
+  "label": "Hollow Knight",
+  "icon": "ic_hollowknight",
+  "game": "/sdcard/Games/HollowKnight/HollowKnight.nup",
+  "pack": "/sdcard/Games/HollowKnight/android-pack",
+  "save": "/sdcard/Games/HollowKnight/save",
+  "pack_engine": "fake"
+}

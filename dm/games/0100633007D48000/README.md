@@ -51,6 +51,8 @@ The test app with this profile only (`-PnxGames=0100633007D48000`), the pack mad
 
 Sound played correctly on the Odin 2 (heard by the tester). Input was the Odin 2's built-in controls with the default mapping; the touchscreen was not used. Sleep and wake kept the picture, the sound and the game.
 
+**A dedicated app** (`dev.nxnative.android.hollowknight`, `android/games/0100633007D48000`): `/sdcard/Games/HollowKnight` holds a `.nup` of update 589824 alone (3.77 GB, made from the base dump and the 1.5.12620 update NSP; the dump's own 262144 update is not in it), the pack `android-pack` (131.4 MB) and `save`. The save was seeded with the only file Eden's save data held for this title (`shared.dat`, 954 bytes: settings, keybinds and language, no slot), so its four slots were new. AYN Thor (Turnip 26.0.0-R8): the title at 60.0 fps, the opening cinematic played through the movie module, and King's Pass rendered at 60.0 fps with 78 graphics and 67 compute pipelines, none failed and no shader library miss; the only `[RED]` lines are the host's Metal counter stubs (`mtl_*`, every Android run).
+
 **Frame rate.** The game asks for 60 fps and held it on both devices and all three runs; the profile offers no cap. The game has no on-screen timer and the host has no game-speed line for it, so game speed is not measured (see Open).
 
 On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default APK), with no readiness row. <!-- PEANUTS: on the 0.1.10 release list -->

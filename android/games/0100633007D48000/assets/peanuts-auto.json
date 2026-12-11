@@ -1,0 +1,10 @@
+{
+  "title_id": "0100633007D48000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/HollowKnight/HollowKnight.nup",
+  "pack": "/sdcard/Games/HollowKnight/android-pack",
+  "save": "/sdcard/Games/HollowKnight/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
