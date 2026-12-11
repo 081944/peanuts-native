@@ -1,0 +1,9 @@
+{
+  "slug": "origamiking",
+  "label": "Origami King",
+  "icon": "ic_origamiking",
+  "game": "/sdcard/Games/OrigamiKing/OrigamiKing.nup",
+  "pack": "/sdcard/Games/OrigamiKing/android-pack",
+  "save": "/sdcard/Games/OrigamiKing/save",
+  "pack_engine": "fake"
+}

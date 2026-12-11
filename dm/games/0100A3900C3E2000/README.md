@@ -1,6 +1,6 @@
 # Paper Mario: The Origami King (`0100A3900C3E2000`)
 
-Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No game code is cut and no host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested.
+Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No game code is cut and no host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested. On the phone the same route runs at the game's own 30 fps with the profile and the host unchanged ([Tested on Android](#tested-on-android)).
 
 ## What it needs
 
@@ -16,6 +16,7 @@ Everything else is the provisional profile's guess, unchanged.
 
 - 8 MB of system resource (virtual address memory) and no heap: `main` never calls `SetMemoryHeapSize`.
 - `nninitStartup` makes the game's malloc a StandardAllocator over 62 GB of address space (the region returns to `main+0x5c05ac`); the host's cap gives it 4.06 GB ([StandardAllocators over 12 to 62 GB of address space](../../../docs/reference/memory.md#standardallocators-over-12-to-62-gb-of-address-space)). It fits the 4.375 GB alias region after the 62 MB node area and with 32 MB alignment (this `sdk` build aligns regions of 1 GB and more to 1 GB). 1.39 GB mapped at boot. Resident on the Mac: 1.3 GB at frame 300, 2.9 GB by frame 1,800 (still the title), then flat at 3.0–3.2 GB through the opening and the castle (frame 8,400).
+- On the phone (AYN Thor): the alias region reached 2.30 GB of its 4.375 GB by the castle (frame 11,900), footprint 2.8 GB, thermal 0. About 1.6 GB of the block was still free on the route tested ([Open](#open)).
 
 ## Rendering
 
@@ -27,16 +28,32 @@ Everything else is the provisional profile's guess, unchanged.
 ## Frame rate
 
 - 30 fps, as on the Switch: the frame time is 33.3 ms at p50 on the Mac with a GPU time of 5–7 ms. No frame step: a 60 fps upgrade would need the engine's clock found, as The Thousand-Year Door's (open).
+- On the phone the same: the game sets present interval 1 → 2 itself (`main+0x1bac08`), so 30.0 fps — 3 dropped frames in the first 1,789 counted and 0 in each 300-frame window after — while the GPU was busy 19.1 ms at p50 and 38.2 ms at p90 with 445 draws at the castle. The app's `DM_FPS_TARGET=60` changes nothing there: as on the Switch, the lock is the engine's clock, not the present interval.
 
 ## Mac routes
 
 - A fresh save reaches Peach's castle with Mario under control with `DM_KEYS="25:A~0.3,32:A*80/2.5"` (the title, which starts a new game on an empty save; A every 2.5 s through the opening; control at about 210 s, frame 6,300). With 60 presses the route stops on Luigi's "park the kart" line before the castle. Presses of 0.15 s at the title were sometimes missed; 0.3 s holds took.
 
+## Tested on Android
+
+The app with this profile only ([`android/games/0100A3900C3E2000`](../../../android/games/0100A3900C3E2000)), `dev.nxnative.android.origamiking`, and its pack made from the `.nup` of update 65536: `/sdcard/Games/OrigamiKing` holds the `.nup` (6.37 GB), the pack (137.4 MiB, whose shader library is 95.3 MB) and `save`. Nothing of the profile changed for Android: the `.nup`'s build IDs are the `build` row's (`main` `e74395f0…`, `subsdk0` `a4b620d9…`, `sdk` `86a2afd8…`), the split read the profile's tables byte for byte (71 of 12,611 RomFS files, 242 containers read directly), and all 9,438 shaders translated on the first build — 11,759 modules in 95.3 MB, every one valid for `spirv-val` vulkan1.3. What a readiness row would ask for: shader draw parameters (the 4,633 vertex modules), subgroup ballot, shuffle and vote (384 compute modules), and storage image writes without format (the same 384).
+
+| Device | Driver | Readiness | Result |
+|---|---|---|---|
+| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | the Mac route played with scripted input for 6.6 minutes (frame 11,900): the title, a new game, the opening into Toad Town and up to Peach's castle, Mario under control and walking, at the game's own 30.0 fps; 232 graphics + 5 compute pipelines, 0 failed, 83 on the frame path; footprint 2.8 GB, thermal 0, no crash and no red line but the uniform-copy one below |
+
+- The title, the menus and the dialogue are Chinese (`DM_LANG=zh-Hans`).
+- Input was the scripted `ctl.txt`: `A~0.3` at the title and then one every 2.5 s, as on the Mac; Mario came under control after the last of them (about four minutes in, the castle gate), and the left stick (`L0/1~2.0`) then walks him with the camera following, up his path and back. A physical pad and the touch screen were not used.
+- Sound: one `AudioOut` (AAudio, 48 kHz stereo) and the `subsdk0` movie decoder opened; nobody has listened to it yet, and no movie played on this route.
+- One `[RED]` line, once: `uniform buffer at 0x40345f8000 is not in placed guest RAM: bound as a copy of the CPU's bytes`, at frame 7,271 as the heap mapped 2.30 GB of the alias region; the summary counts 1,480 such bindings in that window, and the frames before and after it were right ([A uniform buffer in a pool's unplaced granule is bound as a copy](../../../docs/reference/memory.md#a-uniform-buffer-in-a-pools-unplaced-granule-is-bound-as-a-copy-android)).
+
 ## Found on this game
 
-Nothing new: every mechanism it needed was there. It is listed under [Same-pass feedback read through a snapshot](../../../docs/reference/rendering.md#same-pass-feedback-read-through-a-snapshot).
+- [A uniform buffer in a pool's unplaced granule is bound as a copy](../../../docs/reference/memory.md#a-uniform-buffer-in-a-pools-unplaced-granule-is-bound-as-a-copy-android): its one red line on the phone.
+- Nothing else new: every mechanism it needed was there. It is listed under [Same-pass feedback read through a snapshot](../../../docs/reference/rendering.md#same-pass-feedback-read-through-a-snapshot).
 
 ## Open
 
-- Not tested: battles, the first world past the castle, saves and loading, the movies, the iPhone (no IPA built).
+- Not tested: battles (the ring puzzle), the first world past the castle, saves and loading, the movies, the iPhone (no IPA built). On the phone the same: the route stops at the castle gate.
 - 60 fps.
+- Android: the alias region is the one thing to watch later — 2.30 GB of 4.375 GB used at the castle, so later worlds with more on screen are worth comparing the `[mem] alias region mapped` lines on. The count of uniform buffers bound as copies (1,480 here) and what each costs is not measured, and the touch screen is untested.

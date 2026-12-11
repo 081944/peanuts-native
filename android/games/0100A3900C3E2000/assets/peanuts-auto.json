@@ -1,0 +1,10 @@
+{
+  "title_id": "0100A3900C3E2000",
+  "language": "zh-Hans",
+  "game": "/sdcard/Games/OrigamiKing/OrigamiKing.nup",
+  "pack": "/sdcard/Games/OrigamiKing/android-pack",
+  "save": "/sdcard/Games/OrigamiKing/save",
+  "run": true,
+  "skip_driver_prompt": true,
+  "companion": ""
+}
