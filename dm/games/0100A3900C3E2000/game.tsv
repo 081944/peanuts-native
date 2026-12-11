@@ -1,4 +1,6 @@
-# Game profile of Paper Mario: The Origami King (Switch, update 1.0.1 = v65536). Plays on the Mac at 30 fps, as on the Switch (the title, a new game, the opening drive into Toad Town and Peach's castle, with sound)
+# Game profile of Paper Mario: The Origami King (Switch, update 1.0.1 = v65536). Plays at 30 fps with the game's own present interval, as on the Switch; the profile now presents on the
+# display tick at up to 60 (measured on Android 2026-12-11, see README: game speed is the same, the heavy scenes are GPU-bound). The Mac was measured before that change
+# (the title, a new game, the opening drive into Toad Town and Peach's castle, with sound)
 # Format: see dm/games/README.md
 # Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk), NVN, SDK 8.3.1. Nearly every RomFS file is zstd (named .zst), the music is Opus, and the movies are WebM through the SDK's movie
 # library (subsdk0). The shaders are BNSH: 3,763 in shaders/*.bfsha.zst and 5,675 in the particle effects (effect/*.ptcl.zst)
@@ -18,6 +20,16 @@ app_category	public.app-category.role-playing-games
 build	v65536	1.0.1	main=e74395f066fd8ccb51ec17b39b3da2c8	subsdk0=a4b620d9c140a4ac6e010251afd5cb11	sdk=86a2afd863c99062d666226a9e7aa764
 package	v65536
 shader_versions	v65536
+
+# ---- Frame rate ----
+# The game asks for present interval 2 (30 fps), as on the Switch, and steps its world by the time that really passed: the same 2 s stick hold at the castle walks Mario
+# the same distance at 30 and at 60, and the same presses reach the same scenes. So presentation follows the display tick, as for Cuphead and Inscryption, with a 60 cap
+# the launcher's panel may lower to 30: at 60 the castle courtyard holds about 19 ms of GPU a frame and so runs 49 to 52 (frames dropped at the 16.7 ms tick), while the
+# title and the menus run a full 60. No frame step: no engine clock to write.
+present_interval	display
+fps_limit	60
+fps_limit_max	60
+fps_limit_min	30
 
 # ---- Files ----
 # load order as on Horizon: main, subsdk*, sdk (subsdk0 = NintendoSDK_movie)

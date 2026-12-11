@@ -1,6 +1,6 @@
 # Paper Mario: The Origami King (`0100A3900C3E2000`)
 
-Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No game code is cut and no host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested. On the phone the same route runs at the game's own 30 fps with the profile and the host unchanged ([Tested on Android](#tested-on-android)).
+Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G3d, Vfx, Atk) on NVN, as [Paper Mario: The Thousand-Year Door](../0100ECD018EBE000/README.md) later. Modules `main`, `subsdk0` (the SDK's movie library) and `sdk`. No game code is cut and no host rule is added. On the Mac (Apple M6): the title, a new game, the opening drive into Toad Town and up to Peach's castle, with Mario under control and walking there, at 30 fps (as on the Switch) with sound and no red line beyond the known unbound-slot one. A short check only; the battles (the ring puzzle), the first world, saves and the iPhone are not tested. On the phone the same route runs with the profile presenting on the display tick: 60 fps at the title and in the menus, 48–52 in the castle courtyard, where the GPU needs about 19 ms a frame ([Tested on Android](#tested-on-android)).
 
 ## What it needs
 
@@ -9,6 +9,7 @@ Update 1.0.1 (v65536), SDK 8.3.1. Intelligent Systems' engine on NintendoWare (G
 | Node area 1 GB → 62 MB, regions of 4 MB and more aligned to 2 MB (SDK 20's) | `dm/tools/sdk_patches.py` SDK-wide rules, `sdk` build `86a2afd8…` (`sdk+0xc96f0` / `+0xc9790`, `+0xc98f4` / `+0xc98fc` / `+0xc9900`) | the SDK-wide rules' cuts (implementation 1 of each), which the provisional profile was booted with (before 2026-10-29 also a row of this build, as the rules skipped builds a profile names). [Blasphemous](../0100698009C6E000/README.md) 1.0.8 ships the same `sdk`; with no virtual address memory it never reaches them. See [Memory](#memory) |
 | 5 GB block: `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | Engage's block, as the provisional profile guessed: 256 MB in front + 4.375 GB alias region + 256 MB stack region + 128 MB heap region (never used) |
 | `sys_resource 0x800000` | `game.tsv` | the NPDM declares 8 MB of system resource |
+| `present_interval display`, `fps_limit 60` with caps 30 to 60 (`fps_limit_min` / `fps_limit_max`) | [`game.tsv`](game.tsv) | the game asks for present interval 2 (30 fps) but steps its world by the time that really passed, so presenting every display tick runs it at 60 where the GPU allows; no code patch and no engine clock to write ([Frame rate](#frame-rate)) |
 
 Everything else is the provisional profile's guess, unchanged.
 
@@ -27,8 +28,10 @@ Everything else is the provisional profile's guess, unchanged.
 
 ## Frame rate
 
-- 30 fps, as on the Switch: the frame time is 33.3 ms at p50 on the Mac with a GPU time of 5–7 ms. No frame step: a 60 fps upgrade would need the engine's clock found, as The Thousand-Year Door's (open).
-- On the phone the same: the game sets present interval 1 → 2 itself (`main+0x1bac08`), so 30.0 fps — 3 dropped frames in the first 1,789 counted and 0 in each 300-frame window after — while the GPU was busy 19.1 ms at p50 and 38.2 ms at p90 with 445 draws at the castle. The app's `DM_FPS_TARGET=60` changes nothing there: as on the Switch, the lock is the engine's clock, not the present interval.
+- 60 fps on the phone, from the profile: the game asks for present interval 2 (30 fps), as on the Switch, but steps its world by the time that really passed, so `present_interval display` runs it at 60 wherever the GPU allows, with a 60 cap the launcher's panel may lower to 30. No frame step and no engine clock to write.
+- The step is real time, checked by holding the left stick 2 s at the castle at 30 and at 60: Mario walks the same distance, and the same presses reach the same courtyard scene, screenshot for screenshot, at about 4 minutes.
+- Measured at 60 on the phone: the title 60.0–60.2 fps (GPU busy 9.7–9.8 ms a frame), the opening drive and Toad Town 60, the castle courtyard 48.7–51.8 (GPU busy 19.6 ms at p50 and 39.2 at p90, so 1,418 of 14,088 frames missed the 16.7 ms tick). That courtyard is the GPU's limit: the same 19 ms a frame at 30 fps, where every frame landed. A lighter scene, or a smaller resolution from the launcher, holds 60.
+- Before the profile took display pacing the game ran 30 fps on the Mac (33.3 ms a frame, 5–7 ms of GPU); a Mac run at the new pacing is not measured yet.
 
 ## Mac routes
 
@@ -40,7 +43,7 @@ The app with this profile only ([`android/games/0100A3900C3E2000`](../../../andr
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|
-| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | the Mac route played with scripted input for 6.6 minutes (frame 11,900): the title, a new game, the opening into Toad Town and up to Peach's castle, Mario under control and walking, at the game's own 30.0 fps; 232 graphics + 5 compute pipelines, 0 failed, 83 on the frame path; footprint 2.8 GB, thermal 0, no crash and no red line but the uniform-copy one below |
+| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | the Mac route played with scripted input for 6.6 minutes (frame 11,900): the title, a new game, the opening into Toad Town and up to Peach's castle, Mario under control and walking — first at the game's own 30.0 fps, then, with the profile's display pacing, at 60.0–60.2 in the title and the opening and 48.7–51.8 in the castle courtyard ([Frame rate](#frame-rate)); 232 graphics + 5 compute pipelines, 0 failed, 83 on the frame path; footprint 2.8 GB, thermal 0, no crash and no red line but the uniform-copy one below |
 
 - The title, the menus and the dialogue are Chinese (`DM_LANG=zh-Hans`).
 - Input was the scripted `ctl.txt`: `A~0.3` at the title and then one every 2.5 s, as on the Mac; Mario came under control after the last of them (about four minutes in, the castle gate), and the left stick (`L0/1~2.0`) then walks him with the camera following, up his path and back. A physical pad and the touch screen were not used.
@@ -55,5 +58,5 @@ The app with this profile only ([`android/games/0100A3900C3E2000`](../../../andr
 ## Open
 
 - Not tested: battles (the ring puzzle), the first world past the castle, saves and loading, the movies, the iPhone (no IPA built). On the phone the same: the route stops at the castle gate.
-- 60 fps.
+- 60 fps is GPU-bound where the picture is heavy: the castle courtyard holds about 19 ms of GPU a frame, so it runs 48–52 with dropped frames at the 60 tick. A resolution scale, the frame generation the launcher offers, or a lighter scene is where the rest of the 60 fps effort goes; the Mac at the new pacing is not measured either.
 - Android: the alias region is the one thing to watch later — 2.30 GB of 4.375 GB used at the castle, so later worlds with more on screen are worth comparing the `[mem] alias region mapped` lines on. The count of uniform buffers bound as copies (1,480 here) and what each costs is not measured, and the touch screen is untested.
