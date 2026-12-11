@@ -2142,6 +2142,14 @@ Finding, keying and translating shaders (`dm/gfx/tools/shader_split.py`, `dmsh_b
 - **Check:** the start's log has `mod shader library … : <n> shaders, searched after the game's`, and no `is not in the shader library` line where the mod's models draw. The host logs at most 32 such lines a run, so a count from before the fix is a floor. The map of the mod's scan (`shader_split.py`'s source column) names the file of each missing key, and so the track or object it belongs to.
 - **Found on:** [Mario Kart 8 Deluxe](../../dm/games/0100152000022000/README.md#found-on-this-game) 4.0.1 with a custom-track mod: a run logged 20 different missing shaders (the log stops at 32 lines), every one held only by the mod's effect files (`course.ptcl`); its files hold 1,170 shaders the game's library lacks. With the mod's library, none was missing in the races driven on an AYN Thor (Android 13).
 
+### A program in the game's own animation container is not in the shader library (Android)
+
+- **Symptom:** one `[RED] vk: shader 2ae2a0d38145cc4e (program stage 0) is not in the shader library` on the title sequence, once a run, while the rest of the screen draws; the key is in no row of the profile's `shader_map.tsv`.
+- **Cause:** the game keeps part of its shaders in a container of its own (Yomawari 3: 14 programs in the `.fad` files of `Data/Anime/`, each a 0x880-byte control section and the code area at the next 16 bytes, with other data between programs). `shader_split.py` read loose control sections only from `main` (`raw_shaders`, which pairs them by the code's own evidence) and no reader knew this container, so the split found 207 of the game's 221 programs and the library had no translation for the 14.
+- **Fix:** `adjacent_programs` in `dm/gfx/tools/shader_split.py`: in a RomFS file no reader above took a shader from, a control section whose code area follows it at the next 16 bytes is taken when the code area starts with a graphics or compute header, the control section's lengths match it (`check`) and its SPH names a stage (source label `#ADJ@`). A taken program is single-stage, so its vertex shaders are padded against the pixel shader cover (`separable_pairs`). `main` is excluded, as its `raw_shaders` has the code evidence (the caution of #1381).
+- **Check:** the split's last line counts them (`shaders: 221 (geometry 1, pixel 159, vertex 61); sources main 207, romfs 14`), the library holds the key, and the next run's log has no `is not in the shader library` line for it.
+- **Found on:** [Yomawari 3](../../dm/games/01007730185E4000/README.md) (01007730185E4000), the title and menu effects.
+
 <!-- PEANUTS end -->
 
 ## Optional page candidates for compute-mesh raw loads
