@@ -1,0 +1,9 @@
+{
+  "slug": "inscryption",
+  "label": "Inscryption",
+  "icon": "ic_inscryption",
+  "game": "/sdcard/Games/Inscryption/Inscryption.nup",
+  "pack": "/sdcard/Games/Inscryption/android-pack",
+  "save": "/sdcard/Games/Inscryption/save",
+  "pack_engine": "fake"
+}
