@@ -31,7 +31,8 @@ class Wiring(unittest.TestCase):
         # the old keys are read for the move-over and never written or removed; only a game's own layout is ever removed (Reset › This game)
         self.assertIn('prefs().getString("group" + k + "@" + prof, null)', t)
         self.assertEqual(re.findall(r'put\w+\("group', t), [])
-        self.assertEqual(re.findall(r'(?:edit\(\)|\be)\.remove\((?!gameKey\))', t), [])   # prefs: only a game's own layout is ever removed
+        # prefs: only a game's own layout is ever removed, and the pref of its other named layouts once it holds none (usePresets)
+        self.assertEqual(re.findall(r'(?:edit\(\)|\be)\.remove\((?!gameKey\)|Presets\.key\(titleId\)\))', t), [])
         self.assertIn('putString("picture@" + prof', t)
         # a layout that cannot be read is kept as layout.bak and the move-over does not write over it
         self.assertIn('putString("layout.bak", s)', t)
@@ -112,6 +113,35 @@ class Wiring(unittest.TestCase):
         # a .pnc's designs replacing one of the player's own are named before anything changes
         self.assertIn('List<String> designs = Pnc.replacedDesigns(b, prefs().getAll());', page)
 
+    def test_game_layouts_by_name(self):
+        t = VIEW.read_text(encoding='utf-8')
+        # in a game, This game / All games opens the layouts: for all games, or one of the game's own by name (Presets), Save as..., Remove
+        self.assertIn('} else if (k == T_SCOPE) layoutsDialog();', t)
+        self.assertIn('usePresets(Presets.use(s, names.get(k - 1)));', t)
+        self.assertIn('.setNeutralButton("Save as…", (d, w) -> saveAsDialog())', t)
+        # the one in use stays the game's own layout (every reader unchanged), the others in presets@<title ID>
+        self.assertIn('(s.active == null ? e.remove(gameKey) : e.putString(gameKey, s.active.write())).commit();', t)
+        self.assertIn('(others == null ? e.remove(Presets.key(titleId)) : e.putString(Presets.key(titleId), others)).commit();', t)
+
+    def test_auto_touch_after_a_controller(self):
+        t = VIEW.read_text(encoding='utf-8')
+        # Auto, hidden by a controller: a finger down brings them back first (the host takes the controls again, apply), and the same event goes on to the host
+        # below, so it presses what it lands on (one tap, not two); a controller's next press hides them again (setGamepad)
+        down = t.index('if (available && rule.touchAfterPad(mode)) {')
+        self.assertLess(down, t.index('if (rule.down(now) && wouldShow()) {'))
+        self.assertLess(t.index('apply();   // the host takes the controls again before this touch goes on to it below', down), t.index('send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));', down))
+
+    def test_companion_pad_never_writes_over_the_touch_controls(self):
+        # the companion's virtual pad has its own HID source; dm_input_set is the on-screen controls' whole state, and the companion writing it let go of a button
+        # held on them (0.2.1: MK8D, A held, the game let go after a few seconds while the controls drew it held). dm/host/tests/t_hid.c t_touch_hold_companion checks the merge
+        import re
+        rt = (ROOT / 'dm/peanuts/peanuts.c').read_text(encoding='utf-8')
+        code = re.sub(r'//[^\n]*', '', rt)
+        self.assertNotIn('dm_input_set(', code)
+        self.assertEqual(code.count('dm_companion_pad_set(g_vpad_btn'), 2)
+        hid = (ROOT / 'dm/host/hle_hid.c').read_text(encoding='utf-8')
+        self.assertIn('b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0) | atomic_load(&g_cp_btn) | atomic_exchange(&g_cp_latch, 0);', hid)
+
     def test_editor_backdrop(self):
         t = VIEW.read_text(encoding='utf-8')
         game = (VIEW.parent / 'GameActivity.java').read_text(encoding='utf-8')
@@ -131,11 +161,19 @@ class Wiring(unittest.TestCase):
         self.assertIn('controls.setBackdrop(EditorBackdrop.load(this, titleId));', editor)
         self.assertIn('preview.setBackdrop(EditorBackdrop.load(this, titleId));', page)
         self.assertIn('row("picture", "Editor background", backdropLabel(), v -> backdrop())', page)
+        # a .pnc carries the player's own background picture; one that does not decode on import leaves the last game played
+        self.assertIn('Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg"))', page)
+        self.assertIn('if (b.backdrop != null && !EditorBackdrop.own(this, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))', page)
 
     def test_look_and_colours(self):
         t = VIEW.read_text(encoding='utf-8')
-        # every control drawn by the painter in its colour from the layout's look; the editor's Colors button picks a preset or a saved design
-        self.assertIn('int rgb = Colors.fill(doc.look, list.get(src[i]).id, accent);', t)
+        # every control drawn by the painter in its own colour and opacity when it has them (its bar's Look), else its colour from the layout's look and the
+        # overall opacity; the editor's Colors button picks a preset or a saved design
+        self.assertIn('int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);', t)
+        self.assertIn('painter.opacity = Float.isNaN(ct.opacity) ? opacity : ct.opacity;', t)
+        self.assertIn('case 7: lookDialog(s); break;', t)
+        # the Look sheet leaves the game clear (no blur or dim behind it), so the slider's opacity is seen on the control while it moves
+        self.assertIn('lp.setBlurBehindRadius(0);', t)
         self.assertIn('"Buttons", "Colors", "Top"', t)
         self.assertIn('else if (k == T_COLORS) colorsDialog();', t)
         self.assertNotIn('Color.argb(alpha(0.35f), 0, 0, 0)', t)   # the fill before is gone
@@ -159,7 +197,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('for (Runnable s : sliders) s.run();', page)
         # Export always writes our format as .pnc, everything of the controller; Import takes several files at once (a profile and its skin)
         self.assertIn('.putExtra(Intent.EXTRA_TITLE, TouchColors.layout(this).name + ".pnc"), EXPORT)', page)
-        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this)), out);', page)
+        self.assertIn('Pnc.write(Pnc.collect(all, p, Skins.root(this), new File(EditorBackdrop.dir(this), "own.jpg")), out);', page)
         self.assertIn('.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), IMPORT)', page)
         self.assertNotIn('".json"', page)
         self.assertNotIn('OverlayImport', page)   # read into our format by Pnc, never kept as it came
@@ -248,7 +286,7 @@ class TouchJvm(unittest.TestCase):
             src = [str(p) for p in sorted(TOUCH.glob('*.java'))] + [str(JSON)] + [str(p) for p in sorted(TESTS.glob('*.java'))]
             c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, *src], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
-            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('SkinZipJvmTest', [])):
+            for name, args in (('ControlsDocJvmTest', []), ('LegacyLayoutJvmTest', [str(SNAPSHOTS)]), ('EditorModelJvmTest', []), ('ControllerSettingsJvmTest', []), ('GameLayoutsJvmTest', []), ('ColorsJvmTest', []), ('AutoHideJvmTest', []), ('OverlayImportJvmTest', []), ('Armsx2ImportJvmTest', []), ('PncJvmTest', []), ('PncRoundTripJvmTest', []), ('PresetsJvmTest', []), ('SkinZipJvmTest', [])):
                 with self.subTest(name):
                     r = subprocess.run(['java', '-cp', d, 'dev.peanuts.touch.' + name, *args], capture_output=True, text=True)
                     self.assertEqual(r.returncode, 0, r.stderr)
