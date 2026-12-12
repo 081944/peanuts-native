@@ -600,7 +600,7 @@ static uint8_t *rt_mem_pointer(void *u, uint64_t addr, size_t len) {
     return (uint8_t *)(uintptr_t)addr;
 }
 // The companion's virtual pad: player 1's own source in the HID service (dm_companion_pad_set), ORed with the on-screen controls (dm_input_set) and player 1's real
-// controller — the same semantics as Eden Duo's virtual gamepad. Never dm_input_set: that is the on-screen controls' whole state, and writing it here let go of a
+// controller, with the same semantics as Eden Duo's virtual gamepad. Never dm_input_set: that is the on-screen controls' whole state, and writing it here let go of a
 // button the player held on them. The runtime's button ids are nn::hid::NpadButton bit order (dm_input.h), sticks -1..1 → ±DM_STICK_MAX
 #include "../host/dm_input.h"
 static uint64_t g_vpad_btn; static int32_t g_vpad[4];
