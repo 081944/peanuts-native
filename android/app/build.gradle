@@ -41,14 +41,14 @@ if (nxVersionCode == null) {
 def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
 // Local project identity, excluded from Git; explicit environment signing takes precedence as a set.
 def localSignFile = file('../../.local/signing/release.json')
-if ((nxLive || nxRelease) && !(signStore || signAlias || signPass) && localSignFile.isFile()) {
+if (nxRelease && !(signStore || signAlias || signPass) && localSignFile.isFile()) {
     def localSign = new groovy.json.JsonSlurper().parse(localSignFile)
     signStore = new File(localSignFile.parentFile, localSign.store_file as String).absolutePath
     signAlias = localSign.key_alias
     signPass = localSign.store_password
 }
-if ((nxLive || nxRelease) && !(signStore && signAlias && signPass && new File(signStore).isFile()))   // PEANUTS: nxRelease too
-    throw new GradleException('nxLive and nxRelease need the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')   // PEANUTS: nxRelease too
+if (nxRelease && !(signStore && signAlias && signPass && new File(signStore).isFile()))
+    throw new GradleException('nxRelease needs the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')
 // PEANUTS begin: Android 12 support (upstream v0.3.41's -PnxMinSdk switch, groundwork there): the APK's minSdk is 31 (Android 12/12L) by default here, where
 // upstream keeps 33. -PnxMinSdk=32 or 33 raises it again; only 31..33 are accepted. The launcher runs on 31/32 (every API 33 call has a SDK_INT guard, lint's
 // NewApi check finds none unguarded: dm/tools/tests/test_android_api31.py); games still need Android 13 or a Vulkan 1.3 driver (Readiness's android.sdk row)
@@ -473,10 +473,10 @@ android {
     ndkVersion providers.gradleProperty('nxNdkVersion').getOrElse('28.2.13676358')
 
     defaultConfig {
-        applicationId nxLive ? 'dev.bananative.android' : nxPlay ? 'dev.nxnative.android.play' : nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // PEANUTS: nxAppId
+        applicationId nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // PEANUTS: nxAppId
         manifestPlaceholders = [nxIcon: '@mipmap/ic_launcher', nxIconRound: '@mipmap/ic_launcher_round']   // PEANUTS: a per-game APK replaces these (peanuts-games.gradle)
         // PEANUTS: a label is an Android resource string, so escape it: aapt2 reads ' as an escape introducer and rejects "Luigi's Mansion 3"
-        def nxLabelRes = (nxPlay || nxLive ? 'Banana Native' : nxApp ? nxLabel : 'Banana Native test')
+        def nxLabelRes = (nxApp ? nxLabel : 'Peanuts Native test')
                 .replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"')
         resValue 'string', 'app_name', nxLabelRes
         minSdk nxMinSdk   // PEANUTS: 31 (see nxMinSdk above)
