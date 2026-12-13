@@ -5,5 +5,5 @@
   "save": "/sdcard/Games/MetroidDread/save",
   "run": true,
   "skip_driver_prompt": true,
-  "companion": ""
+  "companion": "companions/dread"
 }
