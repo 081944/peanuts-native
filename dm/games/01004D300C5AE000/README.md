@@ -29,7 +29,7 @@ No code of the game is cut, and no run-time key is set. The game asks for presen
 ## Files and shaders
 
 - RomFS: 9,386 files, 5.72 GB. 7,201 `.cmp` and 430 `.cmpbin` containers (HAL's size-prefixed zstd and LZ4 frames), 52 `.bfstm` and 104 `.opus` streams, 36 WebM movies (`mov/EventMovie`, `mov/GuideMovie`).
-- 27,297 shaders in the map (18,460 pixel, 8,755 vertex, 72 compute, 10 geometry): 18,476 in `gfx/`, 8,313 in `ptcl/` (70 of them compute), 387 in `lyt/`, 67 in the loose `shader/` files and 54 in BNSH archives embedded in `main`. Before the split opened the `.cmp` containers it found 121 ([HAL's `.cmp` containers](../../../docs/reference/shaders.md#hals-cmp-containers-a-size-prefixed-frame)). All of them built for the Mac without a failure, and no run met a shader missing from the map (`shader keys not in the shader map … 0`).
+- 27,297 shaders in the map (18,460 pixel, 8,755 vertex, 72 compute, 10 geometry): 18,476 in `gfx/`, 8,313 in `ptcl/` (70 of them compute), 387 in `lyt/`, 67 in the loose `shader/` files and 54 in BNSH archives embedded in `main`. Before the split opened the `.cmp` containers it found 121 ([HAL's `.cmp` containers](../../../peanuts-docs/reference/shaders.md#hals-cmp-containers-a-size-prefixed-frame)). All of them built for the Mac without a failure, and no run met a shader missing from the map (`shader keys not in the shader map … 0`).
 
 ## Rendering
 
@@ -38,7 +38,7 @@ No code of the game is cut, and no run-time key is set. The game asks for presen
 ## Movies
 
 - The SDK's demuxer (libwebm in `subsdk0`) runs natively; the host decodes VP9 with libvpx and Vorbis with stb_vorbis into the game's CPU buffers (NV12, mode 1). The opening movie is 1920×1080 VP9 with a Vorbis track (2,297 frames); the guide movies that show a move in a corner of the screen are 480×270 VP9 without sound.
-- **Resolved: the game froze at the first guide movie** ("A Jump", on the first walk from the beach, every time). A job worker (priority 46) returning an output buffer signalled the movie's events while the host decoder held its decode lock; the signal handed core 0 to the movie threads (priority 44), and the input thread among them was waiting for that lock in host code, which the handoff counted as running ([A host lock held across a same-core handoff](../../../docs/reference/threads.md#a-host-lock-held-across-a-same-core-handoff)).
+- **Resolved: the game froze at the first guide movie** ("A Jump", on the first walk from the beach, every time). A job worker (priority 46) returning an output buffer signalled the movie's events while the host decoder held its decode lock; the signal handed core 0 to the movie threads (priority 44), and the input thread among them was waiting for that lock in host code, which the handoff counted as running ([A host lock held across a same-core handoff](../../../peanuts-docs/reference/threads.md#a-host-lock-held-across-a-same-core-handoff)).
 
 ## Frame rate
 
@@ -138,8 +138,8 @@ Not run yet: Fill on a screen wider than 16:9, the HUD at 8:7, the menus and the
 - **Current, open: the first area's pipelines are compiled on the device.** The note's [first-launch preparation](#android-first-launch-shader-preparation) says the profile bundles 418 Vulkan pipeline keys, but `dm/games/01004D300C5AE000/` ships no `vk_prewarm.bin` (the start log says "the profile has none"), so each fresh install pays that compile. This run's 187 opening-route keys are in the work folder (`vk_pipelines-turnip.keys`, outside the repository), not yet a seed list.
 - **Observed, harmless:** 92 `[RED] more than 16 font engines with a small work buffer: this one keeps the game's` lines at boot, from the host's 16-engine cap ([`hle_sdk16.c`](../../host/hle_sdk16.c)); every font of the Chinese prompts, menus and HUD rendered. Also the known `[RED] gfx: mtl_pso_prebuild_tool not yet on Android`.
 - **Open: the PC shader build crashed the translator once.** The full Android library (27,297 shaders, 41,367 modules, every one `spirv-val --target-env vulkan1.3` valid) was built from the split; the first run, 12 translator calls at once with 64 shaders each, died in `SwshXlate` (0xC0000005, the batch starting `71632fb28de3adc9`). That key alone translated, and one shader a call completed all 27,297. Why that batch crashed is not known.
-- **Resolved: crashes while loading an area.** The game overwrites hundreds of MiB of write-protected texture storage in its 1.4 GiB pool (`0x40377ec000+0x5aa00000`, placed in 16 MiB parts) when it loads an area; made writable page by page, that passed `vm.max_map_count` ([Write faults made writable page by page split GPU memory past vm.max_map_count](../../../docs/reference/memory.md#write-faults-made-writable-page-by-page-split-gpu-memory-past-vmmax_map_count-android)).
-- **Resolved: stutters at two spots of the first walk.** [Joining contiguous placed segments holds frames at the same spots](../../../docs/reference/memory.md#joining-contiguous-placed-segments-holds-frames-at-the-same-spots-android).
+- **Resolved: crashes while loading an area.** The game overwrites hundreds of MiB of write-protected texture storage in its 1.4 GiB pool (`0x40377ec000+0x5aa00000`, placed in 16 MiB parts) when it loads an area; made writable page by page, that passed `vm.max_map_count` ([Write faults made writable page by page split GPU memory past vm.max_map_count](../../../peanuts-docs/reference/memory.md#write-faults-made-writable-page-by-page-split-gpu-memory-past-vmmax_map_count-android)).
+- **Resolved: stutters at two spots of the first walk.** [Joining contiguous placed segments holds frames at the same spots](../../../peanuts-docs/reference/memory.md#joining-contiguous-placed-segments-holds-frames-at-the-same-spots-android).
 - **Current, open: with frame generation on, a dark translucent vertical column, about 14-24 px wide at 1920x1080, moves across the generated frames** (every other presented frame; the game's own frames are clean). Seen with flow 50 % at 1920x1080; the cause in the chain (`dm/gfx/vk_android/lsfg`) is not known. Frame generation off has none.
 
 ## Mac routes
@@ -161,9 +161,9 @@ Not run yet: Fill on a screen wider than 16:9, the HUD at 8:7, the menus and the
 
 ## Found on this game
 
-- [A fixed-step mode chosen by a frame limit catches up until the frame rate collapses](../../../docs/reference/frame-rate.md#a-fixed-step-mode-chosen-by-a-frame-limit-catches-up-until-the-frame-rate-collapses-android). <!-- PEANUTS -->
-- [HAL's `.cmp` containers: a size-prefixed frame](../../../docs/reference/shaders.md#hals-cmp-containers-a-size-prefixed-frame).
-- [A host lock held across a same-core handoff](../../../docs/reference/threads.md#a-host-lock-held-across-a-same-core-handoff).
-- [Write faults made writable page by page split GPU memory past vm.max_map_count](../../../docs/reference/memory.md#write-faults-made-writable-page-by-page-split-gpu-memory-past-vmmax_map_count-android).
-- [Joining contiguous placed segments holds frames at the same spots](../../../docs/reference/memory.md#joining-contiguous-placed-segments-holds-frames-at-the-same-spots-android).
-- [Joins for textures grow one segment until a join is refused](../../../docs/reference/memory.md#joins-for-textures-grow-one-segment-until-a-join-is-refused-android). <!-- PEANUTS(upstream-candidate) -->
+- [A fixed-step mode chosen by a frame limit catches up until the frame rate collapses](../../../peanuts-docs/reference/frame-rate.md#a-fixed-step-mode-chosen-by-a-frame-limit-catches-up-until-the-frame-rate-collapses-android). <!-- PEANUTS -->
+- [HAL's `.cmp` containers: a size-prefixed frame](../../../peanuts-docs/reference/shaders.md#hals-cmp-containers-a-size-prefixed-frame).
+- [A host lock held across a same-core handoff](../../../peanuts-docs/reference/threads.md#a-host-lock-held-across-a-same-core-handoff).
+- [Write faults made writable page by page split GPU memory past vm.max_map_count](../../../peanuts-docs/reference/memory.md#write-faults-made-writable-page-by-page-split-gpu-memory-past-vmmax_map_count-android).
+- [Joining contiguous placed segments holds frames at the same spots](../../../peanuts-docs/reference/memory.md#joining-contiguous-placed-segments-holds-frames-at-the-same-spots-android).
+- [Joins for textures grow one segment until a join is refused](../../../peanuts-docs/reference/memory.md#joins-for-textures-grow-one-segment-until-a-join-is-refused-android). <!-- PEANUTS(upstream-candidate) -->

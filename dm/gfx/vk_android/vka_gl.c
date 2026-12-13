@@ -15,6 +15,7 @@
 //   NVN -> GL (nvn_gl_sync_to_gl): a GLsync of this layer's own; glWaitSync / glClientWaitSync on it wait for the NVN fence on the CPU (mtl_wait)
 #include "vka.h"
 #include "vka_glattr.h"
+#include "vk_android.h"   // PEANUTS: vka_guest_acquire_window, the launcher's window for an EGL window surface
 #include "../nvn/nvn_mtl.h"
 #include "../../host/hle.h"
 #include <EGL/egl.h>
@@ -48,6 +49,7 @@ static void *sym(const char *name) {   // a system EGL / GL function: exported, 
     return f;
 }
 #define REAL(name) static __typeof__(&name) r_ = NULL; if (!r_) r_ = (__typeof__(&name))sym(#name)   // r_: the system's function of that name (NULL when it has none)
+static GLenum take_error(void);   // the layer's own call's error, defined below with the GL function table
 
 // ---------- Entry points ----------
 // A hooked function runs on the big host stack (the system driver's calls can be deep) with the host's FPCR around the driver's code
@@ -86,6 +88,23 @@ static void *sym(const char *name) {   // a system EGL / GL function: exported, 
 // ---------- EGL ----------
 static EGLDisplay g_dpy = EGL_NO_DISPLAY;
 static int g_surfaceless, g_fence_sync, g_native_buffer;   // (surfaceless: logged only, see eglMakeCurrent)
+// The surfaces the game made (eglCreateWindowSurface / eglCreatePbufferSurface): a window surface holds a loan of the launcher's window (vka_guest_acquire_window),
+// given back when the surface or the display goes. Set by the hooks below, read by eglTerminate.
+typedef struct { EGLSurface s; int window; } glsurf_t;
+#define GLSURF_MAX 16
+static glsurf_t g_surf[GLSURF_MAX]; static int g_nsurf; static pthread_mutex_t g_surf_mu = PTHREAD_MUTEX_INITIALIZER;
+static void surf_add(EGLSurface s, int window) {
+    pthread_mutex_lock(&g_surf_mu);
+    if (g_nsurf < GLSURF_MAX) g_surf[g_nsurf++] = (glsurf_t){s, window};
+    pthread_mutex_unlock(&g_surf_mu);
+}
+static int surf_take(EGLSurface s) {   // 1 = it was a window surface: its loan is the caller's to give back
+    int window = 0;
+    pthread_mutex_lock(&g_surf_mu);
+    for (int i = 0; i < g_nsurf; i++) if (g_surf[i].s == s) { window = g_surf[i].window; g_surf[i] = g_surf[--g_nsurf]; break; }
+    pthread_mutex_unlock(&g_surf_mu);
+    return window;
+}
 static int has_word(const char *list, const char *w) { size_t n = strlen(w); for (const char *p = list; p && (p = strstr(p, w)); p += n) if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1; return 0; }
 
 HOOK(eglGetDisplay, EGLDisplay, void *native) {
@@ -111,7 +130,17 @@ HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) {
     return ok;
 }
 static _Atomic unsigned g_egl_gen;   // eglTerminate's count: a thread's 1x1 pbuffer (eglMakeCurrent) made before the last one is gone with the display's other surfaces
-HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) atomic_fetch_add(&g_egl_gen, 1); return ok; }
+HOOK(eglTerminate, EGLBoolean, EGLDisplay d) {
+    REAL(eglTerminate); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d); FP_OUT;
+    if (ok) {   // its surfaces are gone with it: their window loans are given back
+        atomic_fetch_add(&g_egl_gen, 1);
+        pthread_mutex_lock(&g_surf_mu);
+        while (g_nsurf) if (g_surf[--g_nsurf].window) vka_guest_end_wsi();
+        pthread_mutex_unlock(&g_surf_mu);
+    }
+    return ok;
+}
 HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok; }
 HOOK(eglGetError, EGLint, void) { REAL(eglGetError); return r_ ? r_() : EGL_NOT_INITIALIZED; }
 // NVIDIA's driver takes the desktop GL API with ES shaders; the system's takes ES
@@ -172,10 +201,83 @@ HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGL
     if (ok && c != EGL_NO_CONTEXT) {
         static _Atomic int told;
         __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
-        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s (a 1x1 pbuffer stands for the game's missing surface)", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER));
+        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s%s", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER), dr == EGL_NO_SURFACE ? " (a 1x1 pbuffer stands for the game's missing surface)" : " (the game's own surface)");
+        if (dr != EGL_NO_SURFACE) {
+            static _Atomic int told_s;
+            if (!atomic_exchange(&told_s, 1)) GLOG("the game made its own surface current: it draws to it, not to a 1x1 pbuffer");
+        }
+        static _Atomic int told_ext;
+        if (gs && !atomic_exchange(&told_ext, 1)) {
+            // PEANUTS diagnostic: the driver's GL ES extensions, so a missing compressed format can be told from a missing translation
+            __typeof__(&glGetIntegerv) gi = (__typeof__(&glGetIntegerv))sym("glGetIntegerv");
+            __typeof__(&glGetStringi) gsi = (__typeof__(&glGetStringi))sym("glGetStringi");
+            GLint ne = 0; char line[2048] = "";
+            if (gi && gsi) { gi(GL_NUM_EXTENSIONS, &ne); for (GLint i = 0; i < ne && strlen(line) < 1800; i++) { const char *e = (const char *)gsi(GL_EXTENSIONS, i); if (e) { if (line[0]) strncat(line, " ", sizeof line - strlen(line) - 1); strncat(line, e, sizeof line - strlen(line) - 1); } } }
+            GLOG("GL ES extensions (%d): %s", ne, line);
+        }
     }
     FP_OUT;
     return ok;
+}
+
+// ---------- Surfaces ----------
+// A GL-only game (vka_dev.c: its main imports EGL and no nvnBootstrapLoader) has no NVN present path: it draws with EGL on the vi layer's native window.
+// The system's EGL presents to the launcher's window, borrowed through the guest-window loan (vk_android.h: the same one guest Vulkan uses; no present thread
+// exists to own it). The game's own native-window handle (vi::GetNativeWindow's static object) is a token, not an ANativeWindow: eglCreateWindowSurface uses
+// the loan, not it.
+HOOK(eglGetConfigAttrib, EGLBoolean, EGLDisplay d, EGLConfig cfg, EGLint attr, EGLint *val) {
+    REAL(eglGetConfigAttrib); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, cfg, attr, val); FP_OUT; return ok;
+}
+HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *win, const EGLint *attr) {
+    REAL(eglCreateWindowSurface); if (!r_) return EGL_NO_SURFACE;
+    (void)win;   // a token from vi::GetNativeWindow, not an ANativeWindow
+    uint64_t epoch = 0; ANativeWindow *w = vka_guest_acquire_window(&epoch);
+    if (!w) { GRED("eglCreateWindowSurface: the launcher's window is not free: no surface is drawn to"); return EGL_NO_SURFACE; }
+    FP_IN; EGLSurface s = r_(d, cfg, w, attr); FP_OUT;
+    if (s == EGL_NO_SURFACE) { vka_guest_end_wsi(); GRED("eglCreateWindowSurface: the system's EGL refused the window (%#x)", h_eglGetError()); return s; }
+    surf_add(s, 1);
+    GLOG("window surface on the launcher's window (%dx%d)", ANativeWindow_getWidth(w), ANativeWindow_getHeight(w));
+    return s;
+}
+HOOK(eglCreatePbufferSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, const EGLint *attr) {
+    REAL(eglCreatePbufferSurface); if (!r_) return EGL_NO_SURFACE;
+    FP_IN; EGLSurface s = r_(d, cfg, attr); FP_OUT;
+    if (s != EGL_NO_SURFACE) surf_add(s, 0);
+    return s;
+}
+HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    REAL(eglDestroySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s); FP_OUT;
+    if (ok && surf_take(s)) vka_guest_end_wsi();
+    return ok;
+}
+HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint attr, EGLint *val) {
+    REAL(eglQuerySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s, attr, val); FP_OUT; return ok;
+}
+HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint i) {
+    REAL(eglSwapInterval); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, i); FP_OUT; return ok;
+}
+HOOK(eglGetCurrentSurface, EGLSurface, EGLint readdraw) {
+    REAL(eglGetCurrentSurface); return r_ ? r_(readdraw) : EGL_NO_SURFACE;
+}
+HOOK(eglGetCurrentContext, EGLContext, void) {
+    REAL(eglGetCurrentContext); return r_ ? r_() : EGL_NO_CONTEXT;
+}
+HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    REAL(eglSwapBuffers); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s); FP_OUT;
+    static _Atomic int n;
+    int k = atomic_fetch_add(&n, 1) + 1;
+    if (k == 1) GLOG("eglSwapBuffers: first frame %s", ok ? "presented" : "failed");
+    else if (!ok) GRED("eglSwapBuffers #%d failed (%#x)", k, h_eglGetError());
+    return ok;
+}
+HOOK(eglWaitClient, EGLBoolean, void) {
+    REAL(eglWaitClient); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok;
 }
 
 // ---------- The shared image ----------
@@ -190,6 +292,9 @@ static fbatt_t g_fba[64]; static int g_nfba;
 static _Atomic int g_any_share;   // a share exists: the name-taking calls look names up
 static _Atomic int g_any_bind;    // an NVN texture of a GL texture was made: nvn_gl_tex_release looks serials up (other games never take g_mu there)
 static _Thread_local GLenum g_pend_err;   // an error this layer's own check took from the driver, given to the game's next glGetError
+
+// A desktop-only internal format the system's OpenGL ES names differently: GL_DEPTH_STENCIL (0x84f9) is ES's GL_DEPTH24_STENCIL8.
+static GLint es_ifmt(GLint f) { return f == 0x84f9 ? 0x88f0 : f; }
 
 static void fba_forget(EGLContext c) {
     pthread_mutex_lock(&g_mu);
@@ -226,6 +331,12 @@ static void fn_load(void) {
     L(NativeClientBuffer, "eglGetNativeClientBufferANDROID"); L(CreateImage, "eglCreateImageKHR"); L(DestroyImage, "eglDestroyImageKHR");
     L(CreateSync, "eglCreateSyncKHR"); L(ClientWaitSync, "eglClientWaitSyncKHR"); L(DestroySync, "eglDestroySyncKHR"); L(CurrentContext, "eglGetCurrentContext");
 #undef L
+}
+// The error this layer's own call made, after the game's pending ones are cleared (an old error would be mistaken for this call's)
+static GLenum take_error(void) {
+    GLenum e = 0; if (!G.GetError) return 0;
+    for (int i = 0; i < 16; i++) { GLenum x = G.GetError(); if (!x) break; e = x; }
+    return e;
 }
 
 static void share_free(share_t *s) {   // caller holds g_mu, with a context current (GL objects); the NVN textures' imports keep their own references to the buffer
@@ -440,13 +551,59 @@ HOOK(glIsSync, GLboolean, GLsync s) { if (ns_of(s)) return ns_of(s)->used ? GL_T
 HOOK(glCompressedTexImage2D, void, GLenum target, GLint level, GLenum fmt, GLsizei w, GLsizei h, GLint border, GLsizei size, const void *data) {
     REAL(glCompressedTexImage2D); if (!r_) return;
     pthread_once(&g_fn_once, fn_load);
+    take_error();
     FP_IN; r_(target, level, fmt, w, h, border, size, data); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
     if (e) {
         static uint32_t seen[16]; static int nseen; int k = 0;
         pthread_mutex_lock(&g_mu); while (k < nseen && seen[k] != fmt) k++; int fresh = k == nseen && nseen < 16; if (fresh) seen[nseen++] = fmt; pthread_mutex_unlock(&g_mu);
         if (fresh) LOG("[RED] [gl] glCompressedTexImage2D format %#x %dx%d: GL error %#x (the system's OpenGL ES may not have the format)", fmt, w, h, e);
         if (!g_pend_err) g_pend_err = e;
+        // PEANUTS diagnostic: a magenta placeholder of the same size, so the rest of the frame can be judged while BC formats are not translated
+        __typeof__(&glTexImage2D) ti = (__typeof__(&glTexImage2D))sym("glTexImage2D");
+        if (ti && level == 0 && w > 0 && h > 0 && w <= 4096 && h <= 4096) {
+            size_t bytes = (size_t)w * h * 4; void *px = malloc(bytes);
+            if (px) { memset(px, 0, bytes); for (size_t i = 0; i < bytes; i += 4) { ((unsigned char *)px)[i] = 255; ((unsigned char *)px)[i + 1] = 0; ((unsigned char *)px)[i + 2] = 255; ((unsigned char *)px)[i + 3] = 255; }
+                ti(target, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px); free(px); }
+        }
     }
+}
+// A shader the system's OpenGL ES refuses: up to eight, with the driver's log (a game written for the console's desktop GL driver can name GLSL it does not take)
+HOOK(glCompileShader, void, GLuint s) {
+    REAL(glCompileShader); if (!r_) return; FP_IN; r_(s); FP_OUT;
+    __typeof__(&glGetShaderiv) gv = (__typeof__(&glGetShaderiv))sym("glGetShaderiv");
+    __typeof__(&glGetShaderInfoLog) gl = (__typeof__(&glGetShaderInfoLog))sym("glGetShaderInfoLog");
+    GLint ok = 1; static _Atomic int told, nok, nall;
+    if (gv && gl) { gv(s, GL_COMPILE_STATUS, &ok); }
+    int k = atomic_fetch_add(&nall, 1) + 1;
+    if (ok) { int c = atomic_fetch_add(&nok, 1) + 1; if (c <= 3) GLOG("glCompileShader: shader %u compiled", s); }
+    if (!(k % 50)) GLOG("glCompileShader #%d: %d compiled", k, atomic_load(&nok));
+    if (!ok && atomic_fetch_add(&told, 1) < 8) {
+        char log[400] = ""; GLsizei n = 0; gl(s, sizeof log - 1, &n, log); log[n < 399 ? n : 399] = 0;
+        LOG("[RED] [gl] glCompileShader(%u) failed: %s", s, log);
+    }
+}
+HOOK(glLinkProgram, void, GLuint p) {
+    REAL(glLinkProgram); if (!r_) return; FP_IN; r_(p); FP_OUT;
+    __typeof__(&glGetProgramiv) gv = (__typeof__(&glGetProgramiv))sym("glGetProgramiv");
+    __typeof__(&glGetProgramInfoLog) gl = (__typeof__(&glGetProgramInfoLog))sym("glGetProgramInfoLog");
+    GLint ok = 1; static _Atomic int told, nok, nall;
+    if (gv && gl) { gv(p, GL_LINK_STATUS, &ok); }
+    int k = atomic_fetch_add(&nall, 1) + 1;
+    if (ok) atomic_fetch_add(&nok, 1);
+    if (k <= 6 || !(k % 50)) GLOG("glLinkProgram #%d: program %u, link %d (%d ok)", k, p, ok, atomic_load(&nok));
+    if (!ok && atomic_fetch_add(&told, 1) < 8) {
+        char log[400] = ""; GLsizei n = 0; gl(p, sizeof log - 1, &n, log); log[n < 399 ? n : 399] = 0;
+        LOG("[RED] [gl] glLinkProgram(%u) failed: %s", p, log);
+    }
+}
+FWDV(glClear, (GLbitfield m), (m))
+FWDV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
+FWDV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const void *i), (m, n, t, i))
+HOOK(glProgramBinary, void, GLuint p, GLenum fmt, const void *d, GLsizei n) {
+    REAL(glProgramBinary); if (!r_) return; FP_IN; r_(p, fmt, d, n); FP_OUT;
+    __typeof__(&glGetProgramiv) gv = (__typeof__(&glGetProgramiv))sym("glGetProgramiv");
+    GLint ok = 1; if (gv) gv(p, GL_LINK_STATUS, &ok);
+    if (!ok) GRED("glProgramBinary(program %u, format %#x, %d bytes): driver rejected the binary (link status 0)", p, fmt, n);
 }
 
 // PEANUTS begin: the functions with more than two stack-passed arguments (vkg_wide_wrapped), each under its own name: an extension name the system lacks gets a null pointer
@@ -468,6 +625,36 @@ WIDE_COPYIMAGE(glCopyImageSubDataEXT)
 WIDE_COPYIMAGE(glCopyImageSubDataOES)
 // PEANUTS end
 
+// PEANUTS begin: desktop OpenGL and ES 2 extension names a title can link or ask for, served from the core ES functions (the system has no glClearDepth, and its EXT framebuffer
+// names are not guaranteed); a name the system has itself is still forwarded by the plain stubs
+HOOK(glClearDepth, void, double d) {
+    __typeof__(&glClearDepthf) f = (__typeof__(&glClearDepthf))sym("glClearDepthf");
+    if (!f) { GRED("glClearDepth: the system's OpenGL ES has no glClearDepthf"); return; }
+    FP_IN; f((GLfloat)d); FP_OUT;
+}
+HOOK(glDepthRange, void, double n, double f) {
+    __typeof__(&glDepthRangef) g = (__typeof__(&glDepthRangef))sym("glDepthRangef");
+    if (!g) { GRED("glDepthRange: the system's OpenGL ES has no glDepthRangef"); return; }
+    FP_IN; g((GLfloat)n, (GLfloat)f); FP_OUT;
+}
+#define HOOK_TO(fn, core, ret, params, args) HOOK(fn, ret, UNPAREN params) { static ret (*f_) params; if (!f_ && !(f_ = (ret (*) params)sym(core))) { GRED(#fn ": not in the system's OpenGL ES"); return (ret)0; } FP_IN; ret r_ = f_ args; FP_OUT; return r_; }
+#define HOOK_TOV(fn, core, params, args) HOOK(fn, void, UNPAREN params) { static void (*f_) params; if (!f_ && !(f_ = (void (*) params)sym(core))) { GRED(#fn ": not in the system's OpenGL ES"); return; } FP_IN; f_ args; FP_OUT; }
+HOOK_TOV(glClearTexImage, "glClearTexImage", (GLuint t, GLint l, GLenum f, GLenum ty, const void *p), (t, l, f, ty, p))
+// GL_EXT_framebuffer_object and GL_EXT_framebuffer_multisample under their EXT names
+HOOK_TOV(glGenFramebuffersEXT, "glGenFramebuffers", (GLsizei n, GLuint *f), (n, f))
+HOOK_TOV(glBindFramebufferEXT, "glBindFramebuffer", (GLenum t, GLuint f), (t, f))
+HOOK_TOV(glDeleteFramebuffersEXT, "glDeleteFramebuffers", (GLsizei n, const GLuint *f), (n, f))
+HOOK_TO(glCheckFramebufferStatusEXT, "glCheckFramebufferStatus", GLenum, (GLenum t), (t))
+HOOK_TOV(glFramebufferTexture2DEXT, "glFramebufferTexture2D", (GLenum t, GLenum a, GLenum tt, GLuint tex, GLint l), (t, a, tt, tex, l))
+HOOK_TOV(glFramebufferRenderbufferEXT, "glFramebufferRenderbuffer", (GLenum t, GLenum a, GLenum rt, GLuint r), (t, a, rt, r))
+HOOK_TOV(glGenRenderbuffersEXT, "glGenRenderbuffers", (GLsizei n, GLuint *r), (n, r))
+HOOK_TOV(glBindRenderbufferEXT, "glBindRenderbuffer", (GLenum t, GLuint r), (t, r))
+HOOK_TOV(glDeleteRenderbuffersEXT, "glDeleteRenderbuffers", (GLsizei n, const GLuint *r), (n, r))
+HOOK_TOV(glRenderbufferStorageEXT, "glRenderbufferStorage", (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
+HOOK_TOV(glRenderbufferStorageMultisampleEXT, "glRenderbufferStorageMultisample", (GLenum t, GLsizei s, GLenum f, GLsizei w, GLsizei h), (t, s, f, w, h))
+HOOK_TOV(glGenerateMipmapEXT, "glGenerateMipmap", (GLenum t), (t))
+// PEANUTS end
+
 // The rest of the functions the game calls, forwarded as they are
 FWDV(glActiveTexture, (GLenum t), (t))
 FWDV(glAttachShader, (GLuint p, GLuint s), (p, s))
@@ -481,11 +668,15 @@ FWDV(glBlendFunc, (GLenum s, GLenum d), (s, d))
 FWDV(glBlendFuncSeparate, (GLenum a, GLenum b, GLenum c, GLenum d), (a, b, c, d))
 FWDV(glBufferData, (GLenum t, GLsizeiptr n, const void *p, GLenum u), (t, n, p, u))
 FWDV(glBufferSubData, (GLenum t, GLintptr o, GLsizeiptr n, const void *p), (t, o, n, p))
-FWD(GLenum, glCheckFramebufferStatus, (GLenum t), (t))
-FWDV(glClear, (GLbitfield m), (m))
+HOOK(glCheckFramebufferStatus, GLenum, GLenum t) {
+    REAL(glCheckFramebufferStatus); if (!r_) return GL_FRAMEBUFFER_COMPLETE;
+    GLenum s = r_(t);
+    static _Atomic int warned;
+    if (s != GL_FRAMEBUFFER_COMPLETE && atomic_fetch_add(&warned, 1) < 4) GRED("glCheckFramebufferStatus: incomplete (%#x)", s);
+    return s;
+}
 FWDV(glClearColor, (GLfloat r, GLfloat g, GLfloat b, GLfloat a), (r, g, b, a))
 FWDV(glColorMask, (uint32_t r, uint32_t g, uint32_t b, uint32_t a), (r, g, b, a))
-FWDV(glCompileShader, (GLuint s), (s))
 FWD(GLuint, glCreateProgram, (void), ())
 FWD(GLuint, glCreateShader, (GLenum t), (t))
 FWDV(glDeleteBuffers, (GLsizei n, const GLuint *b), (n, b))
@@ -496,13 +687,13 @@ FWDV(glDepthFunc, (GLenum f), (f))
 FWDV(glDepthMask, (uint32_t f), (f))
 FWDV(glDisable, (GLenum c), (c))
 FWDV(glDisableVertexAttribArray, (GLuint i), (i))
-FWDV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
-FWDV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const void *i), (m, n, t, i))
 FWDV(glEnable, (GLenum c), (c))
 FWDV(glEnableVertexAttribArray, (GLuint i), (i))
 FWD(GLsync, glFenceSync, (GLenum c, GLbitfield f), (c, f))
 FWDV(glFinish, (void), ())
 FWDV(glFlush, (void), ())
+// PEANUTS: direct OpenGL imports (a title can link a GL function instead of requesting it through eglGetProcAddress)
+FWDV(glFrontFace, (GLenum mode), (mode))
 FWDV(glFramebufferRenderbuffer, (GLenum t, GLenum a, GLenum rt, GLuint r), (t, a, rt, r))
 FWDV(glGenBuffers, (GLsizei n, GLuint *b), (n, b))
 FWDV(glGenFramebuffers, (GLsizei n, GLuint *f), (n, f))
@@ -510,33 +701,112 @@ FWDV(glGenRenderbuffers, (GLsizei n, GLuint *r), (n, r))
 FWDV(glGenTextures, (GLsizei n, GLuint *t), (n, t))
 FWDV(glGenerateMipmap, (GLenum t), (t))
 FWDV(glGetActiveUniform, (GLuint p, GLuint i, GLsizei n, GLsizei *len, GLint *sz, GLenum *ty, GLchar *name), (p, i, n, len, sz, ty, name))
+FWD(GLint, glGetAttribLocation, (GLuint p, const GLchar *n), (p, n))   // PEANUTS: direct OpenGL imports
 FWDV(glGetFloatv, (GLenum p, GLfloat *v), (p, v))
 FWDV(glGetFramebufferAttachmentParameteriv, (GLenum t, GLenum a, GLenum p, GLint *v), (t, a, p, v))
-FWDV(glGetIntegerv, (GLenum p, GLint *v), (p, v))
+// PEANUTS: binaries cooked for the console's NVIDIA driver (0x8e21) cannot be linked on the phone's OpenGL ES driver; hide the
+// program-binary extensions and report 0 program binary formats so engines that check at run time fall back to compiling GLSL
+HOOK(glGetIntegerv, void, GLenum p, GLint *v) {
+    if (p == 0x87FE && v) { *v = 0; return; }   // GL_NUM_PROGRAM_BINARY_FORMATS
+    REAL(glGetIntegerv); if (!r_) return;
+    FP_IN; r_(p, v); FP_OUT;
+}
 FWDV(glGetProgramInfoLog, (GLuint p, GLsizei n, GLsizei *len, GLchar *log), (p, n, len, log))
 FWDV(glGetProgramiv, (GLuint p, GLenum q, GLint *v), (p, q, v))
 FWDV(glGetRenderbufferParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWDV(glGetShaderInfoLog, (GLuint s, GLsizei n, GLsizei *len, GLchar *log), (s, n, len, log))
 FWDV(glGetShaderiv, (GLuint s, GLenum q, GLint *v), (s, q, v))
-FWD(const GLubyte *, glGetString, (GLenum n), (n))
+static int ext_dropped(const char *p, size_t L) {
+    static const char *const drop[] = {"GL_OES_get_program_binary", "GL_ARB_get_program_binary", "GL_EXT_get_program_binary"};
+    for (size_t i = 0; i < sizeof drop / sizeof *drop; i++) if (strlen(drop[i]) == L && !strncmp(p, drop[i], L)) return 1;
+    return 0;
+}
+static char g_ext_raw[16384], g_ext_filtered[16384]; static _Atomic int g_ext_ready; static pthread_mutex_t g_ext_mu = PTHREAD_MUTEX_INITIALIZER;
+static void ext_init(const GLubyte *s) {
+    if (atomic_load_explicit(&g_ext_ready, memory_order_acquire) || !s) return;
+    pthread_mutex_lock(&g_ext_mu);
+    if (!atomic_load_explicit(&g_ext_ready, memory_order_relaxed)) {
+        const char *p = (const char *)s; size_t rl = strlen(p);
+        if (rl >= sizeof g_ext_raw) rl = sizeof g_ext_raw - 1;
+        memcpy(g_ext_raw, p, rl); g_ext_raw[rl] = 0;
+        size_t o = 0; int n = 0;
+        while (*p && o < sizeof g_ext_filtered - 1) {
+            const char *e = p; while (*e && *e != ' ') e++;
+            size_t L = (size_t)(e - p);
+            if (!ext_dropped(p, L)) { if (o) g_ext_filtered[o++] = ' '; if (o + L < sizeof g_ext_filtered) { memcpy(g_ext_filtered + o, p, L); o += L; } }
+            else n++;
+            p = e; while (*p == ' ') p++;
+        }
+        g_ext_filtered[o] = 0;
+        atomic_store_explicit(&g_ext_ready, 1, memory_order_release);
+        if (n) GLOG("glGetString(GL_EXTENSIONS): %d program-binary extension name(s) hidden", n);
+    }
+    pthread_mutex_unlock(&g_ext_mu);
+}
+static const char *driver_exts(void) {
+    if (!atomic_load_explicit(&g_ext_ready, memory_order_acquire)) {
+        __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
+        if (gs) ext_init(gs(GL_EXTENSIONS));
+    }
+    return atomic_load_explicit(&g_ext_ready, memory_order_acquire) ? g_ext_raw : "";
+}
+HOOK(glGetString, const GLubyte *, GLenum n) {
+    REAL(glGetString); if (!r_) return NULL;
+    FP_IN; const GLubyte *s = r_(n); FP_OUT;
+    if (n == GL_EXTENSIONS && s) { ext_init(s); return (const GLubyte *)g_ext_filtered; }
+    return s;
+}
 FWDV(glGetTexParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWD(GLint, glGetUniformLocation, (GLuint p, const GLchar *n), (p, n))
 FWD(GLboolean, glIsFramebuffer, (GLuint f), (f))
 FWD(GLboolean, glIsProgram, (GLuint p), (p))
 FWD(GLboolean, glIsRenderbuffer, (GLuint r), (r))
-FWDV(glLinkProgram, (GLuint p), (p))
 FWDV(glPixelStorei, (GLenum p, GLint v), (p, v))
 FWDV(glReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *p), (x, y, w, h, f, t, p))
 FWDV(glReleaseShaderCompiler, (void), ())
-FWDV(glRenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h), (t, f, w, h))
+HOOK(glRenderbufferStorage, void, GLenum t, GLenum f, GLsizei w, GLsizei h) {
+    REAL(glRenderbufferStorage); if (!r_) return; GLint ef = es_ifmt((GLint)f);
+    take_error(); FP_IN; r_(t, (GLenum)ef, w, h); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    if (e) { static uint32_t seen; if (seen != f) { seen = f; GRED("glRenderbufferStorage %#x: GL error %#x", f, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glScissor, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
-FWDV(glShaderSource, (GLuint s, GLsizei n, const GLchar *const *src, const GLint *len), (s, n, src, len))
+// PEANUTS: adapt GLSL sources cooked for the console's NVIDIA OpenGL driver to the phone's OpenGL ES (vka_glattr.h vkg_sanitize_glsl)
+HOOK(glShaderSource, void, GLuint s, GLsizei n, const GLchar *const *src, const GLint *len) {
+    REAL(glShaderSource); if (!r_) return;
+    static _Atomic int c, nmod; int k = atomic_fetch_add(&c, 1) + 1;
+    FP_IN;
+    char *rewritten = vkg_sanitize_glsl((int)n, (const char *const *)src, (const int *)len, driver_exts());
+    if (rewritten) {
+        int m = atomic_fetch_add(&nmod, 1) + 1;
+        if (m <= 3 || !(m % 100)) GLOG("glShaderSource #%d: shader %u adapted for OpenGL ES (%d adapted so far)", k, s, m);
+        const GLchar *one = rewritten;
+        r_(s, 1, &one, NULL);
+        free(rewritten);
+    } else {
+        if (k <= 4 && n > 0 && src && src[0]) {
+            int L = len && len[0] > 0 ? len[0] : 100; if (L > 100) L = 100;
+            char line[101]; memcpy(line, src[0], (size_t)L); line[L] = 0;
+            for (char *q = line; *q; q++) if (*q == '\n' || *q == '\r' || *q == '\t') *q = ' ';
+            GLOG("glShaderSource #%d: shader %u, %d source(s), starts \"%s\"", k, s, n, line);
+        }
+        r_(s, n, src, len);
+    }
+    FP_OUT;
+}
 FWDV(glStencilFunc, (GLenum f, GLint r, GLuint m), (f, r, m))
 FWDV(glStencilMask, (GLuint m), (m))
 FWDV(glStencilOp, (GLenum a, GLenum b, GLenum c), (a, b, c))
-FWDV(glTexImage2D, (GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p), (t, l, ifmt, w, h, b, f, ty, p))
+HOOK(glTexImage2D, void, GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty, const void *p) {
+    REAL(glTexImage2D); if (!r_) return; GLint ef = es_ifmt(ifmt);
+    take_error(); FP_IN; r_(t, l, ef, w, h, b, f, ty, p); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    if (e) { static uint32_t seen; if (seen != (uint32_t)ifmt) { seen = (uint32_t)ifmt; GRED("glTexImage2D %#x / %#x / %#x: GL error %#x", ifmt, f, ty, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glTexParameteri, (GLenum t, GLenum p, GLint v), (t, p, v))
-FWDV(glTexStorage2D, (GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h), (t, l, f, w, h))
+HOOK(glTexStorage2D, void, GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h) {
+    REAL(glTexStorage2D); if (!r_) return; GLenum ef = (GLenum)es_ifmt((GLint)f);
+    take_error(); FP_IN; r_(t, l, ef, w, h); GLenum e = G.GetError ? G.GetError() : 0; FP_OUT;
+    if (e) { static uint32_t seen; if (seen != f) { seen = f; GRED("glTexStorage2D %#x: GL error %#x", f, e); } if (!g_pend_err) g_pend_err = e; }
+}
 FWDV(glTexSubImage2D, (GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum ty, const void *p), (t, l, x, y, w, h, f, ty, p))
 FWDV(glUniform1f, (GLint l, GLfloat a), (l, a))
 FWDV(glUniform1fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
@@ -544,8 +814,13 @@ FWDV(glUniform1i, (GLint l, GLint a), (l, a))
 FWDV(glUniform1iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))
 FWDV(glUniform2f, (GLint l, GLfloat a, GLfloat b), (l, a, b))
 FWDV(glUniform2fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform2iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniform3fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform3iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniform4fv, (GLint l, GLsizei n, const GLfloat *v), (l, n, v))
+FWDV(glUniform4iv, (GLint l, GLsizei n, const GLint *v), (l, n, v))   // PEANUTS: direct OpenGL imports
+FWDV(glUniformMatrix2fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))   // PEANUTS: direct OpenGL imports
+FWDV(glUniformMatrix3fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))   // PEANUTS: direct OpenGL imports
 FWDV(glUniformMatrix4fv, (GLint l, GLsizei n, uint32_t tr, const GLfloat *v), (l, n, tr, v))
 FWDV(glUseProgram, (GLuint p), (p))
 FWDV(glVertexAttribPointer, (GLuint i, GLint sz, GLenum t, uint32_t norm, GLsizei st, const void *p), (i, sz, t, norm, st, p))
@@ -558,7 +833,7 @@ FWDV(glViewport, (GLint x, GLint y, GLsizei w, GLsizei h), (x, y, w, h))
 // glDrawRangeElements, glDispatchCompute) and inside glProgramBinary. The entry keeps the caller's two stack slots at its own sp for dm_bigstack_enter (a 9th and 10th integer
 // argument), sets FPCR 0 unless DM_VK_GUEST_FPCR=1 (vka_gl_fwd_fp), calls the function through the big host stack and puts the caller's FPCR back; x0 / d0-d3 come back untouched.
 // A function with more than two stack-passed arguments cannot come this way (fwd_wide below)
-#define NFWD 512
+#define NFWD 2048
 void *vka_gl_fwd[NFWD] __attribute__((visibility("hidden")));
 int vka_gl_fwd_fp __attribute__((visibility("hidden")));   // 1: the stubs set the host's FPCR around the call (set before the first stub is handed out)
 extern const char vka_gl_fwd_stubs[];   // 8 bytes a stub: mov x9, #k; b vka_gl_fwd_entry
@@ -573,7 +848,7 @@ __asm__(".text\n.p2align 2\n" PLAT_ASM_SYM(vka_gl_fwd_entry) ":\n"
         "    mrs x9, fpcr\n    cmp x9, x19\n    b.eq 2f\n    msr fpcr, x19\n"
         "2:  ldr x19, [sp, #16]\n    ldp x29, x30, [sp, #32]\n    add sp, sp, #48\n    ret\n"
         ".p2align 3\n.globl " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_HIDDEN " " PLAT_ASM_SYM(vka_gl_fwd_stubs) "\n" PLAT_ASM_SYM(vka_gl_fwd_stubs) ":\n"
-        ".set vka_gl_fwd_k, 0\n.rept 512\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
+        ".set vka_gl_fwd_k, 0\n.rept 2048\n    mov x9, #vka_gl_fwd_k\n    b " PLAT_ASM_SYM(vka_gl_fwd_entry) "\n.set vka_gl_fwd_k, vka_gl_fwd_k + 1\n.endr\n");
 // The OpenGL ES 3.2 functions and extensions with more than two stack-passed arguments, which the stub cannot carry (vka_glattr.h): the wrapped ones are served above, and reach
 // this only when the system lacks them; the others get a null pointer   // PEANUTS: the table moved to vka_glattr.h, its wrapped names served by WIDE
 static int fwd_wide(const char *name) { return vkg_wide_is_refused(name); }
@@ -595,13 +870,14 @@ static void *fwd_of(const char *name) {   // caller holds g_mu
 HOOK(eglGetProcAddress, void *, const char *name) {
     static const hle_ent *sec; static unsigned long sz; static int asked, wrapped, plain, missing;
     if (!sec) sec = (const hle_ent *)plat_table("swhle", &sz);
-    void *fn = NULL; int gl = name && name[0] == 'g' && name[1] == 'l';
-    if (gl) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
+    // PEANUTS: egl* names too (a title may look an extension's entry point up this way), then gl* names
+    void *fn = NULL; int gl = name && name[0] == 'g' && name[1] == 'l', egl = name && !strncmp(name, "egl", 3);
+    if (gl || egl) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
     pthread_mutex_lock(&g_mu);
     asked++;
     if (fn && vkg_wide_is_wrapped(name)) { FP_IN; if (!sym(name)) fn = NULL; FP_OUT; }   // PEANUTS: a wide wrapper serves only a name the system has (an extension's null pointer says it is absent)
     if (fn) wrapped++;
-    else if (gl) { FP_IN; fn = fwd_of(name); FP_OUT; if (fn) plain++; else missing++; }
+    else if (gl || egl) { FP_IN; fn = fwd_of(name); FP_OUT; if (fn) plain++; else missing++; }
     if (asked % 128 == 0) GLOG("eglGetProcAddress: %d names asked: %d wrapped, %d forwarded as they are, %d the system's OpenGL ES lacks (null)", asked, wrapped, plain, missing);
     pthread_mutex_unlock(&g_mu);
     return fn;
