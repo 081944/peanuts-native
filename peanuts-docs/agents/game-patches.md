@@ -103,7 +103,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [NieR:Automata The End of YoRHa Edition (0100B8E016F76000)](#nierautomata-the-end-of-yorha-edition-0100b8e016f76000) | 8 | 0 | 0 | 0 | 3 | `build` → `game` ×2 |
 | [OCTOPATH TRAVELER](#octopath-traveler) | 2 | 0 | 4 | 0 | 0 | `build` → `game` |
 | [Ori and the Will of the Wisps](#ori-and-the-will-of-the-wisps) | 0 | 4 | 0 | 0 | 0 | `build` → unreviewed |
-| [Outer Wilds](#outer-wilds) | 0 | 0 | 0 | 0 | 4 | `build` → `engine` |
+| [Outer Wilds](#outer-wilds) | 0 | 0 | 0 | 0 | 8 | `build` → `engine` |
 | [Paper Mario: The Origami King](#paper-mario-the-origami-king) | 0 | 0 | 1 | 0 | 0 | `build` → `game` |
 | [Paper Mario: The Thousand-Year Door](#paper-mario-the-thousand-year-door) | 1 | 0 | 1 | 0 | 0 | `build` → `game` |
 | [Pokémon Brilliant Diamond](#pokémon-brilliant-diamond) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
@@ -1112,10 +1112,15 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **`build` → `engine`**, frame rate, gap, judgement: Unity's Application.targetFrameRate at a fixed address. An IL2CPP player registers the setter by its icall name, so the field can be found in any Unity game; whether to raise it stays the profile's
 
 - **1.1.14 `main`** `30daeef6…`
-  - profile [game.tsv:45](../../dm/games/01003DC0144B6000/game.tsv#L45): engine frame limit set to fps_target (profile fps_lock row): Unity vSyncCount (quality level 0)
-  - profile [game.tsv:46](../../dm/games/01003DC0144B6000/game.tsv#L46): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime
-  - profile [game.tsv:47](../../dm/games/01003DC0144B6000/game.tsv#L47): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime (second copy)
-  - profile [game.tsv:48](../../dm/games/01003DC0144B6000/game.tsv#L48): engine frame limit set to fps_target (profile fps_lock row): Unity fixed rate
+  - profile [game.tsv:46](../../dm/games/01003DC0144B6000/game.tsv#L46): engine frame limit set to fps_target (profile fps_lock row): Unity vSyncCount (quality level 0)
+  - profile [game.tsv:47](../../dm/games/01003DC0144B6000/game.tsv#L47): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime
+  - profile [game.tsv:48](../../dm/games/01003DC0144B6000/game.tsv#L48): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime (second copy)
+  - profile [game.tsv:49](../../dm/games/01003DC0144B6000/game.tsv#L49): engine frame limit set to fps_target (profile fps_lock row): Unity fixed rate
+- **1.1.15.1027 `main`** `cd9af768…`
+  - profile [game.tsv:51](../../dm/games/01003DC0144B6000/game.tsv#L51): engine frame limit set to fps_target (profile fps_lock row): Unity vSyncCount (quality level 0)
+  - profile [game.tsv:52](../../dm/games/01003DC0144B6000/game.tsv#L52): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime
+  - profile [game.tsv:53](../../dm/games/01003DC0144B6000/game.tsv#L53): engine frame limit set to fps_target (profile fps_lock row): Unity fixedDeltaTime (second copy)
+  - profile [game.tsv:54](../../dm/games/01003DC0144B6000/game.tsv#L54): engine frame limit set to fps_target (profile fps_lock row): Unity fixed rate
 
 ### Paper Mario: The Origami King
 
