@@ -17,18 +17,39 @@
 static int g_aoc[2000], g_naoc = -1;
 int dm_aoc_usable(int index);   // hle_fs.c: the index's DM_AOC_DIR entry is there and opens (a [RED] line when it does not)
 static int aoc_int_cmp(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+static void aoc_scan_dir(const char *dir, int dirs_only) {
+    DIR *d = opendir(dir); struct dirent *ent;
+    while (d && (ent = readdir(d)) && g_naoc < (int)(sizeof g_aoc / sizeof *g_aoc)) {
+        char *end; long i = strtol(ent->d_name, &end, 10);
+        if (ent->d_name[0] >= '1' && ent->d_name[0] <= '9' && i <= 2000 &&
+            (!*end || (!dirs_only && (!strcmp(end, ".img") || !strcmp(end, ".nup") || !strcmp(end, ".nsp")))))
+            g_aoc[g_naoc++] = (int)i;
+    }
+    if (d) closedir(d);
+}
 static void aoc_load(void) {
     if (g_naoc >= 0) return;
     g_naoc = 0;
-    const char *e = getenv("DM_AOC_OWNED"), *dir = getenv("DM_AOC_DIR"); const char *why = "no DM_AOC_DIR";
+    const char *e = getenv("DM_AOC_OWNED"), *dir = getenv("DM_AOC_DIR"), *ov = getenv("DM_ROMFS_OVERLAY");
+    const char *why = "no DM_AOC_DIR";
     if (e && !strcmp(e, "0")) why = "DM_AOC_OWNED=0";
-    else if (dir && *dir) {
-        why = dir; DIR *d = opendir(dir); struct dirent *ent;
-        while (d && (ent = readdir(d)) && g_naoc < (int)(sizeof g_aoc / sizeof *g_aoc)) {
-            char *end; long i = strtol(ent->d_name, &end, 10);
-            if (ent->d_name[0] >= '1' && ent->d_name[0] <= '9' && (!*end || !strcmp(end, ".img") || !strcmp(end, ".nup") || !strcmp(end, ".nsp")) && i <= 2000) g_aoc[g_naoc++] = (int)i;
+    else {
+        if (dir && *dir) { why = dir; aoc_scan_dir(dir, 0); }
+        // PEANUTS: scan sibling <mod>/aoc/<index>/ folders beside DM_ROMFS_OVERLAY's <mod>/romfs entries
+        if (ov && *ov) {
+            const char *p = ov;
+            while (*p) {
+                const char *sep = strchr(p, ':'); size_t len = sep ? (size_t)(sep - p) : strlen(p);
+                while (len > 1 && p[len - 1] == '/') len--;
+                if (len > 6 && !memcmp(p + len - 6, "/romfs", 6)) {
+                    char adir[1024];
+                    if (snprintf(adir, sizeof adir, "%.*s/aoc", (int)(len - 6), p) < (int)sizeof adir) aoc_scan_dir(adir, 1);
+                }
+                if (!sep) break;
+                p = sep + 1;
+            }
+            if (!dir || !*dir) why = "DM_ROMFS_OVERLAY aoc";
         }
-        if (d) closedir(d);
         qsort(g_aoc, g_naoc, sizeof *g_aoc, aoc_int_cmp);
         int unique = 0; for (int i = 0; i < g_naoc; i++) if (!i || g_aoc[i] != g_aoc[i - 1]) g_aoc[unique++] = g_aoc[i];
         g_naoc = unique;   // a legacy directory and its replacement image (or .nup link) report the same DLC once
