@@ -2,6 +2,10 @@
 """Builds one game's APK: android/games/<title ID>/config.json names its package suffix, label and paths.
 
     python3 scripts/build_game_apk.py --game 01002A000CD48000
+    python3 scripts/build_game_apk.py --game 010043D00BA32000 --apk shin
+
+A title that is more than one game (a collection) has one APK per game: the second and later ones keep their config.json and
+assets/ under android/games/<title ID>/<name>/ and are built with --apk <name>. The title's res/ is shared by all of them.
 
 The APK is dev.nxnative.android.<slug> ("Resident Evil 6" here), installs beside the Peanuts test app,
 and opens straight into the game (android/app/src/main/java/dev/nxnative/android/AutoLaunch.java).
@@ -28,6 +32,7 @@ REPO = Path(__file__).resolve().parent.parent
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", required=True, help="title ID of the profile in dm/games (16 upper-case hex digits)")
+    ap.add_argument("--apk", help="another APK of the same title: android/games/<title ID>/<apk>/ holds its config.json and assets")
     ap.add_argument("--pack-engine", choices=("native", "fake"), help="override config.json's pack_engine")
     ap.add_argument("--release", action="store_true", help="build a signed release using NX_SIGN_* environment variables")
     args = ap.parse_args()
@@ -47,17 +52,18 @@ def main() -> int:
         sys.exit(f"dm/games/{title}/game.tsv is missing: the APK can only carry a game the repository has a profile for")
 
     game_dir = REPO / "android" / "games" / title
-    config_file = game_dir / "config.json"
+    apk_dir = game_dir / args.apk if args.apk else game_dir
+    config_file = apk_dir / "config.json"
     if not config_file.is_file():
-        sys.exit(f"android/games/{title}/config.json is missing")
+        sys.exit(f"{config_file.relative_to(REPO)} is missing")
     cfg = json.loads(config_file.read_text(encoding="utf-8"))
     slug = cfg.get("slug", "")
     if not re.fullmatch(r"[a-z][a-z0-9]*", slug):
         sys.exit(f"config.json: slug must be lower-case letters and digits, not {slug!r}")
     label = cfg.get("label", slug)
-    auto_file = game_dir / "assets" / "peanuts-auto.json"
+    auto_file = apk_dir / "assets" / "peanuts-auto.json"
     if not auto_file.is_file():
-        sys.exit(f"android/games/{title}/assets/peanuts-auto.json is missing")
+        sys.exit(f"{auto_file.relative_to(REPO)} is missing")
     for key in ("game", "pack", "save"):
         if not cfg.get(key):
             sys.exit(f"config.json: {key} is missing")
@@ -85,6 +91,8 @@ def main() -> int:
         f"-PnxLabel={label}",
         f"-PnxPackEngine={engine}",
     ]
+    if args.apk:
+        cmd.append(f"-PnxGameApk={args.apk}")
     if args.release:
         cmd.append("-PnxRelease=true")
     if stage:

@@ -50,11 +50,11 @@ void vka_rs_init(void) {
     }
     VLOG("res scale: depth and stencil formats of this device: %s (a scaled depth target keeps its content across a change of scale only with a blit)", b);
     const char *e = getenv("DM_RES_SCALE"); uint32_t q = vkrs_parse(e);
-    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.75, 1, 1.25, 1.5, 2: off", e);
+    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2: off", e);
     if (q == VKRS_ONE) return;
     vka_rs_q = q;
-    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/4 of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
-         q / 4.0, e, q, vkrs_dim(1920, q), vkrs_dim(1080, q));
+    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/%u of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
+         (double)vkrs_float(q), e, q, (unsigned)VKRS_ONE, vkrs_dim(1920, q), vkrs_dim(1080, q));
 }
 // im may be scaled: what it is and how it is filled, and its shape is not denied. Caller holds g_tmu
 static int rs_can_locked(vka_img *im) {
@@ -62,14 +62,16 @@ static int rs_can_locked(vka_img *im) {
     const nvn_texdesc *d = &im->d; int no = 0;
     static int pot = -1; if (pot < 0) { const char *e = getenv("DM_RES_SCALE_POT"); pot = e && atoi(e) != 0; }
     uint32_t lim = V.props.limits.maxImageDimension2D;
+    uint32_t sw_ = vkrs_dim((uint32_t)d->width, vka_rs_q), sh_ = vkrs_dim((uint32_t)d->height, vka_rs_q);
+    uint32_t m_ = sw_ > sh_ ? sw_ : sh_, max_lv = 1; while (m_ > 1) { m_ >>= 1; max_lv++; }
     if (im->mode != ST_ZERO || im->from_mem || im->track || im->vtrack || im->wt || im->is_video || im->rs || im->vpool || im->soft || im->base) no = 1;   // not GPU content alone
-    else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels != 1 || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // PEANUTS: #734
-    else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;
+    else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels > max_lv || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // PEANUTS: allow mipmapped 2D GPU-only targets (e.g. Hi-Z depth pyramids) whose mip count fits scaled size
+    else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;   // PEANUTS: NVN_TEXTURE_FLAGS_IMAGE is set on all RTs by nn::gfx even with 0 storage writes; RS_WHY_STORAGE scales down on actual storage binding
+    else if (vka_rs_q < VKRS_ONE && (d->flags & NVN_TEXTURE_FLAGS_DISPLAY)) no = 1;                      // PEANUTS: keep swapchain/UI display targets at 1x when downscaling so HUD and text stay sharp at native resolution while 3D stays scaled
     else if (!pot && d->width == d->height && !(d->width & (d->width - 1))) no = 1;                      // a power-of-two square
-    else if (vkrs_dim((uint32_t)d->width, vka_rs_q) > lim || vkrs_dim((uint32_t)d->height, vka_rs_q) > lim) no = 1;
+    else if (sw_ > lim || sh_ > lim) no = 1;
     else if (im->f.kind <= 2 && !rs_blit_ok(im->f.vk)) no = 1;                                           // a colour format without blits: no scaled copy into or out of it (an integer one blits nearest, #703)   // PEANUTS: #734
     else if (vkrs_deny_find(&g_rs_deny, (uint32_t)d->width, (uint32_t)d->height, (uint32_t)im->f.vk, (uint32_t)d->flags) >= 0) no = 1;
-    if (!no && (im->usage & VK_IMAGE_USAGE_STORAGE_BIT)) no = 1;   // (remade with storage use since: a shader writes it in the texture's pixels; every swap keeps the use, so it is not asked again either)
     if (no) { im->rs_no = 1; return 0; }   // (none of these changes for an image; a shape denied later is found at the next question)
     return 1;
 }
@@ -107,11 +109,15 @@ static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int s
     vka_img_barrier(cb, n->img, n->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     const char *content = "cleared (nothing drawn into it yet)";
     int color = im->f.kind == 0, blit = im->gpu_owned && rs_blit_ok(im->f.vk);
-    if (blit) {   // what the GPU drew, at the new size
-        VkImageSubresourceLayers sr = {im->aspect, 0, 0, 1};
-        VkImageBlit b = {sr, {{0, 0, 0}, {(int32_t)im->w, (int32_t)im->h, 1}}, sr, {{0, 0, 0}, {(int32_t)n->w, (int32_t)n->h, 1}}};
+    if (blit) {   // what the GPU drew, at the new size (all mip levels)
         int lin = color && (feats(im->f.vk) & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
-        vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        for (uint32_t lv = 0; lv < im->levels; lv++) {
+            uint32_t lsw = im->w >> lv ? im->w >> lv : 1, lsh = im->h >> lv ? im->h >> lv : 1;
+            uint32_t ldw = n->w >> lv ? n->w >> lv : 1, ldh = n->h >> lv ? n->h >> lv : 1;
+            VkImageSubresourceLayers sr = {im->aspect, lv, 0, 1};
+            VkImageBlit b = {sr, {{0, 0, 0}, {(int32_t)lsw, (int32_t)lsh, 1}}, sr, {{0, 0, 0}, {(int32_t)ldw, (int32_t)ldh, 1}}};
+            vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        }
         content = lin ? "content blitted (linear)" : "content blitted (nearest)";
     } else {
         VkImageSubresourceRange rg = {n->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
@@ -166,7 +172,7 @@ void vka_rs_stats(char *b, size_t n, double frames) {
     pthread_mutex_unlock(&g_tmu);
     uint64_t downs = 0; for (int i = 0; i < RS_WHY_N; i++) downs += s->down[i];
     size_t k = (size_t)snprintf(b, n, "res scale: x%.2f, %d images scaled %.1f MiB (%.1f MiB at 1x); passes per frame %.1f scaled / %.1f at 1x / %.1f forced to 1x by a mix; scale-ups %llu (refused: memory %llu, busy %llu); scale-downs %llu [",
-                                vka_rs_q / 4.0, ni, by / 1048576.0, by * 16.0 / (vka_rs_q * vka_rs_q) / 1048576.0, (s->pass_s - p.pass_s) / frames, (s->pass_1 - p.pass_1) / frames, (s->pass_forced - p.pass_forced) / frames,
+                                (double)vkrs_float(vka_rs_q), ni, by / 1048576.0, by * ((double)VKRS_ONE * VKRS_ONE) / ((double)vka_rs_q * vka_rs_q) / 1048576.0, (s->pass_s - p.pass_s) / frames, (s->pass_1 - p.pass_1) / frames, (s->pass_forced - p.pass_forced) / frames,
                                 (unsigned long long)s->up, (unsigned long long)s->up_no_mem, (unsigned long long)s->busy, (unsigned long long)downs);
     for (int i = 0; i < RS_WHY_N && k < n; i++) k += (size_t)snprintf(b + k, n - k, "%s%s %llu", i ? ", " : "", g_rs_short[i], (unsigned long long)s->down[i]);
     if (k < n) snprintf(b + k, n - k, "]; work left out %llu; shapes kept at 1x %u; converting copies per frame %.1f; draws and dispatches that fetch by pixel, per frame: all scaled %.1f / none %.1f / mixed %.1f; "
