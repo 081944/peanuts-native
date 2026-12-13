@@ -37,7 +37,7 @@ public final class FrontendLaunch extends Activity {
         if (ptr != null && ptr[0] != null) tid = ptr[0];
         // PEANUTS end
         if (!Environment.isExternalStorageManager() && !copiedGame(tid)) {   // a game copied into the app (GameCopy) needs no All files access
-            Toast.makeText(this, "Turn on All files access for " + getString(R.string.app_name) + ", then start the game again.", Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(this, "Turn on All files access for " + getString(R.string.app_name) + ", then start the game again.", Toast.LENGTH_LONG).show();
             home(null);
             return;
         }
@@ -197,7 +197,7 @@ public final class FrontendLaunch extends Activity {
     }
 
     private void fail(String why) {
-        new PadFocus.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Cannot start the game").setMessage(why)
+        new dev.peanuts.ui.Sheet(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Cannot start the game").setMessage(why)
                 .setPositiveButton("OK", null).setOnDismissListener(d -> finish()).show();
     }
 }
