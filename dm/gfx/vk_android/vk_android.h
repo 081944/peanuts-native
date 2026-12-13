@@ -1,4 +1,4 @@
-// The NVN → Vulkan replay on Android: what the launcher calls (android/PORTING.md "NVN → Vulkan replay").
+// The NVN → Vulkan replay on Android: what the launcher calls (peanuts-docs/development/android/PORTING.md "NVN → Vulkan replay").
 #pragma once
 #include <stdint.h>
 
@@ -18,6 +18,8 @@ __attribute__((visibility("default"))) void nxhost_prewarm_skip(void);   // PEAN
 // The surface to present to: the launcher calls it from any thread, before or after nxhost_main, again with every new surface (surfaceCreated / surfaceChanged) and with NULL when the
 // surface goes (surfaceDestroyed, before it returns). The replay holds its own reference (ANativeWindow_acquire) until the next call. Without a window, presents are counted and dropped
 __attribute__((visibility("default"))) void nxhost_set_window(struct ANativeWindow *w);
+// PEANUTS: secondary display surface for live Vulkan sub-screen output (vka_subscreen.inc)
+__attribute__((visibility("default"))) void nxhost_set_sub_window(struct ANativeWindow *w);
 // PEANUTS: Android Display.getPresentationDeadlineNanos queue lead; zero means unavailable. Callable before or after host start.
 __attribute__((visibility("default"))) void nxhost_presentation_deadline_set(uint64_t ns);
 // No game needed: sets the window, then clears a texture in placed guest memory to a colour through the NVN replay (records, submit, fence), reads two texels back through a

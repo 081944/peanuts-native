@@ -34,7 +34,9 @@ Skip if `dm/games/<title_id>/` already exists and matches the dump's build IDs.
 ## 4. Trim unused languages and pack `.nup`
 
 1. Overlay any RomFS localization patch into `dump/updates/<version>/RomFS/`.
-2. Audit `RomFS/` for safe, standalone unused-language assets (for example, dedicated English-only voice `.cpk` archives, `*_E.usm` movie variants, or unused `LocalizedData/<non-target-lang>` folders that are not referenced by the active locale). Keep all shared assets, shaders, and files for the active language (`zh-Hans` or `ja` for Japanese-slot patches).
+2. Audit `RomFS/` for safe, standalone unused-language assets following these retention rules:
+   - **Voice / audio:** Keep **Japanese** voice as primary (strip non-Japanese voice archives/movies when safely standalone, e.g., English-only voice `.cpk` or `*_E.usm` variants).
+   - **Text / UI localization:** Keep **Chinese** (`zh-Hans` / Chinese patch) **plus at least one fallback language (Japanese or English, preferring the game's default boot language)**, and keep all `Common` / shared assets and shader-bearing files. Never delete files listed in `shader_map.tsv` or `shader_files.tsv`.
 3. Pack the trimmed update and all DLCs into a single Zstd-compressed `.nup`:
    ```sh
    python3 dm/tools/nup_pack.py <work>/dump <work>/<Name>.nup --level 3
@@ -83,7 +85,7 @@ Confirm all shaders translate and pass `spirv-val`, and that `android-pack/pack.
    adb -s <serial> shell appops set --uid dev.nxnative.android.<slug> MANAGE_EXTERNAL_STORAGE allow
    ```
 3. Push `<Name>.nup` and `android-pack/` to `/sdcard/Games/<Folder>/`. Do not push unpacked `RomFS/`.
-4. Copy any imported emulator save files into `/sdcard/Games/<Folder>/<title_id>-work/save/` (where portable archive game data resolves `DM_SAVE` for a `.nup` input) and record their SHA-256 hashes.
+4. Create `/sdcard/Games/<Folder>/save/` matching `peanuts-auto.json`'s `"save"` path (the launcher prompts if it is missing), copy any imported emulator save files into it, and record their SHA-256 hashes. If the launcher resolves a `.nup` default save under `<title_id>-work/save/`, keep it in sync as well.
 5. Wake the screen, launch `dev.nxnative.android.<slug>/dev.nxnative.android.MainActivity`, run ~20–25 s on bundled Turnip, capture a screenshot (`screencap -p` to device then `adb pull`), and force-stop the package afterwards.
 6. Inspect the run log under `/sdcard/Games/<Folder>/<title_id>-work/.banana/logs/`:
    - Confirm `DM_ROMFS` mounted `<Name>.nup:update/<version>/romfs` (and DLCs if present).
