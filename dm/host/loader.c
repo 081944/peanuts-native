@@ -1052,7 +1052,7 @@ __attribute__((visibility("default"))) int nxhost_costume_select(int index) {
     return g_pn_rt_costume_select ? g_pn_rt_costume_select(index) : -1;
 }
 __attribute__((visibility("default"))) JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_backendState(JNIEnv *env, jclass cls) {
-    return g_pn_rt_re6_state ? g_pn_rt_re6_state(env, cls) : 2;
+    return g_pn_rt_re6_state ? g_pn_rt_re6_state(env, cls) : 0;
 }
 __attribute__((visibility("default"))) JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_costumeStatus(JNIEnv *env, jclass cls) {
     return g_pn_rt_re6_status ? g_pn_rt_re6_status(env, cls) : -1;
