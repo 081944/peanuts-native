@@ -1,12 +1,8 @@
-# One APK per game
+# Android Game Integration (Unified Generic APK & Per-Game Assets)
 
-A finished game can be built as its own APK: its own `applicationId`, label, icon and lower-screen
-companion, opening straight into that game. The host, profiles and shaders are the same as the
-Peanuts app; the APK adds only a small build description and the game's assets. The pack and RomFS
-stay outside the APK, at the paths the description names, so saves and game folders are unchanged.
+**Default workflow (`peanuts-unified`):** Build **one** unified generic APK (`-PnxGenericHost=true -PnxApp=peanuts`, output `dev.nxnative.android.peanuts`) instead of one APK per game. The unified APK packs all `nxGames` profiles from `android/app/gradle.properties`, preserves per-game tuning, language, and existing `/sdcard/Games/<Game>/save` paths via `GameDefaults.java`, loads `dm/games/<id>/runtime_android.c` on demand as `libpn_rt_<id>.so` (costume extensions, live outfit switchers, `dm_game_fs_redirect`), includes compiled `NativeCompanion` pages (`dev.peanuts.re6.AdaCostumes`), supports RomFS/code MODs and external `peanuts/` dual-screen companions, and launches from frontends (`.nutshell` / Cocoon pointers, including optional 3rd-line `DM_PATCH_VARIANT` for split collections).
 
-The framework lives on `peanuts-per-game`. A game branch (`re6`, `mgs4`, or another title) merges that branch
-and adds `dm/games/<title ID>/` and `android/games/<title ID>/`.
+`scripts/build_game_apk.py` (one dedicated APK per game, using `android/games/<title ID>/`) remains available only if a standalone per-game package is explicitly needed. The shared framework lives on `peanuts-per-game`; consolidated unified-APK changes live on `peanuts-unified`.
 
 ## Layout
 
