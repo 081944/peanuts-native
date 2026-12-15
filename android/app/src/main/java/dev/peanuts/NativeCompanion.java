@@ -18,19 +18,27 @@ public abstract class NativeCompanion {
 
     static void open(Activity game) {
         active = null;
+        String name = "";
+        String tid = game.getIntent().getStringExtra("title_id");
         try (InputStream in = game.getAssets().open("peanuts-auto.json")) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             for (int n; (n = in.read(buffer)) > 0;) bytes.write(buffer, 0, n);
             JSONObject config = new JSONObject(bytes.toString("UTF-8"));
-            if (!config.optString("title_id").equals(game.getIntent().getStringExtra("title_id"))) return;
-            String name = config.optString("native_companion");
-            if (name.isEmpty()) return;
-            // Only the packaged asset selects a class; external intents cannot supply native code.
-            active = NativeCompanion.class.cast(Class.forName(name).getConstructor(Activity.class).newInstance(game));
-            android.util.Log.i("peanuts", "compiled companion selected: " + name);
+            if (config.optString("title_id").equals(tid)) name = config.optString("native_companion");
         } catch (java.io.FileNotFoundException ignored) {
             // Generic APKs have no dedicated launch asset.
+        } catch (Exception e) {
+            android.util.Log.w("peanuts", "compiled companion config unavailable: " + e);
+        }
+        if (name.isEmpty() && "01002A000CD48000".equals(tid)) {
+            name = "dev.peanuts.re6.AdaCostumes";
+        }
+        if (name.isEmpty()) return;
+        try {
+            // Only the packaged asset or built-in title map selects a class; external intents cannot supply native code.
+            active = NativeCompanion.class.cast(Class.forName(name).getConstructor(Activity.class).newInstance(game));
+            android.util.Log.i("peanuts", "compiled companion selected: " + name);
         } catch (Exception | LinkageError e) {
             android.util.Log.w("peanuts", "compiled companion unavailable: " + e);
         }
