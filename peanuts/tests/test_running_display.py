@@ -130,7 +130,7 @@ public class DisplayTest {
         window.update(activity,"120 0 30 30",0); expect(activity.window.updates,updates);
         window.update(activity,"120 0 60 60",0); expect(activity.window.attrs.preferredDisplayModeId,4);   // a 60 limit: the 30 rule's 60 Hz suits 60 too, so it stays (no switch)
         window.update(activity,"120 0 30 30",0);
-        window.update(activity,"120 0 30 30",1); expect(activity.window.attrs.preferredDisplayModeId,0);
+        window.update(activity,"120 0 30 30",1); expect(activity.window.attrs.preferredDisplayModeId,4);   // a 30 cap at frame generation 2x shows 60: the panel's 60 Hz stays
         // cap 30, then 120: releasing the 60 Hz request left the panel at 60 Hz (AYN Thor), so 120 is asked, and kept once the panel runs it
         android.view.Display.Mode low=new android.view.Display.Mode(4,1920,1080,60);
         window.update(activity,"120 0 30 30",0); activity.display=new android.view.Display(low,new android.view.Display.Mode[]{high,low});
@@ -222,6 +222,35 @@ public class DisplayTest {
         tv.display=new android.view.Display(p60,new android.view.Display.Mode[]{k30,p60}); tv.window.attrs.preferredDisplayModeId=0;
         dev.peanuts.Screens.tv=false;
         window.update(tv,"60 0 60 60",0); expect(tv.window.attrs.preferredDisplayModeId,0);
+        // frame generation asks for the rate it generates (shownRate, framegenMode): a 45 cap at a 90 fps target on a 144 Hz panel needs 90 Hz; while the
+        // panel stays at its default 60 Hz the host has no refresh left for a generated frame and generates nothing
+        expect(RunningDisplayPolicy.shownRate(45,1,2,90),90); expect(RunningDisplayPolicy.shownRate(45,1,2,0),90);
+        expect(RunningDisplayPolicy.shownRate(60,1,3,0),180); expect(RunningDisplayPolicy.shownRate(30,1,4,0),120);
+        expect(RunningDisplayPolicy.shownRate(45,0,2,90),45); expect(RunningDisplayPolicy.shownRate(0,1,2,90),0);
+        expect(RunningDisplayPolicy.shownRate(60,1,0,0),120); expect(RunningDisplayPolicy.shownRate(60,1,9,0),240);   // a multiplier from the prefs clamped to 2..4
+        Mode[] panel={new Mode(1,1920,1080,120),new Mode(3,1920,1080,60),new Mode(6,1920,1080,90),new Mode(7,1920,1080,144)};
+        expect(RunningDisplayPolicy.framegenMode(90,0,1920,1080,60,panel),6);    // 90 on a panel that has 90
+        expect(RunningDisplayPolicy.framegenMode(90,6,1920,1080,90,panel),6);    // the panel runs it: the request stays
+        expect(RunningDisplayPolicy.framegenMode(120,0,1920,1080,60,panel),1);   // 2x of 60
+        expect(RunningDisplayPolicy.framegenMode(180,0,1920,1080,60,panel),0);   // nothing on this panel has room for 180: the panel keeps its own mode
+        expect(RunningDisplayPolicy.framegenMode(90,0,1920,1080,144,panel),6);   // 144 shows 90 unevenly (1.6 refreshes): 90 itself
+        expect(RunningDisplayPolicy.framegenMode(90,0,1920,1080,60,new Mode[]{new Mode(3,1920,1080,60)}),0);   // a 60 Hz panel has no room: none
+        expect(RunningDisplayPolicy.framegenMode(90,0,1920,1080,60,new Mode[]{new Mode(5,1280,720,90)}),0);   // not at another resolution
+        expect(RunningDisplayPolicy.framegenMode(0,0,1920,1080,60,panel),0);
+        expect(RunningDisplayPolicy.framegenMode(60,0,1920,1080,144,panel),3);   // the exact rate is asked of a 144 Hz panel (120 divides it too, 60 is the rate itself)
+        expect(RunningDisplayPolicy.framegenMode(60,0,1920,1080,120,panel),0);   // 120 Hz shows 60 evenly: no switch
+        Activity fg=new Activity();
+        android.view.Display.Mode p60b=new android.view.Display.Mode(3,1920,1080,60), p90=new android.view.Display.Mode(6,1920,1080,90),
+                p144=new android.view.Display.Mode(7,1920,1080,144);
+        fg.display=new android.view.Display(p60b,new android.view.Display.Mode[]{p60b,p90,p144});
+        window.clear(fg); fg.window.attrs.preferredDisplayModeId=0;
+        window.update(fg,"45 16 60 0",1,90,2); expect(fg.window.attrs.preferredDisplayModeId,6);   // the 90 Hz the target needs, not the panel's 60
+        fg.display=new android.view.Display(p90,new android.view.Display.Mode[]{p60b,p90,p144});
+        for(int i=0;i<6;i++){window.update(fg,"45 16 60 0",1,90,2); expect(fg.window.attrs.preferredDisplayModeId,6);}   // kept, no switch
+        window.update(fg,"60 0 60 60",1,0,2); expect(fg.window.attrs.preferredDisplayModeId,7);   // 2x of 60 fps asks 120, which this panel lacks: the slowest mode above (144)
+        window.update(fg,"60 0 60 60",0,0,2); expect(fg.window.attrs.preferredDisplayModeId,3);   // frame generation off: the even rule's 60 for 60 fps
+        fg.display=new android.view.Display(p60b,new android.view.Display.Mode[]{p60b});
+        window.update(fg,"60 0 60 60",1,120,2); expect(fg.window.attrs.preferredDisplayModeId,0);   // a 60 Hz-only panel: released, no request
     }
 }
 ''',

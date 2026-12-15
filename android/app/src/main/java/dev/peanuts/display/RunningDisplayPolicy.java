@@ -93,6 +93,43 @@ public final class RunningDisplayPolicy {
         return m >= 0.99f && Math.abs(m - Math.round(m)) < 0.01f;
     }
 
+    /**
+     * The rate the window shows: frame generation's output, its target when it has one (0: a fixed multiplier), else the game's rate times the multiplier.
+     * Frame generation off, or no rate known yet: the rate itself. Frame generation holds whole refreshes of this rate (vka_fg_pace.h vka_fg_pace_step), and a
+     * generated frame needs a refresh of its own, so the panel's mode must run at least this fast or the host reports "no refresh left for a generated frame"
+     * and generates nothing.
+     */
+    public static int shownRate(int rate, int frameGenerationEnabled, int mult, int target) {
+        if (frameGenerationEnabled == 0 || rate <= 0) return rate;
+        return target > 0 ? target : rate * (mult < 2 ? 2 : mult > 4 ? 4 : mult);
+    }
+
+    /**
+     * The mode for frame generation's rate (shownRate): that rate when the display has it, else the slowest mode a whole number of times it (90 fps on a
+     * 144 Hz panel runs evenly at 180 Hz, not at 144), else the slowest mode above it. requested while the display already runs a mode the rate falls on
+     * (whole: the request stays, no switch), else none; nothing at this resolution with room for the rate: none. Zero: no request.
+     */
+    public static int framegenMode(int shown, int requested, int width, int height, float hz, Mode[] modes) {
+        if (shown <= 0) return 0;
+        if (whole(hz, shown)) return requested;
+        int id = 0; float best = 0;
+        for (Mode mode : modes)
+            if (mode.width == width && mode.height == height && Math.abs(mode.hz - shown) < 0.01f * shown && (id == 0 || mode.hz < best)) { best = mode.hz; id = mode.id; }
+        if (id != 0) return id;
+        for (Mode mode : modes)
+            if (mode.width == width && mode.height == height && mode.hz > 1.01f * shown && whole(mode.hz, shown) && (id == 0 || mode.hz < best)) { best = mode.hz; id = mode.id; }
+        if (id != 0) return id;
+        for (Mode mode : modes)
+            if (mode.width == width && mode.height == height && mode.hz >= 0.99f * shown && (id == 0 || mode.hz < best)) { best = mode.hz; id = mode.id; }
+        return id;
+    }
+
+    /** hz is a whole number of times rate (within 1 %): generated frames keep a whole number of refreshes each, uneven otherwise (evenFor lets any faster mode serve a rate above 60) */
+    private static boolean whole(float hz, int rate) {
+        float m = hz / rate;
+        return m >= 0.99f && Math.abs(m - Math.round(m)) < 0.01f;
+    }
+
     /** Zero releases the request. Unknown frame-generation state must never restrict its output. */
     public static int mode(int cap, int frameGenerationEnabled, int width, int height, Mode[] modes) {
         if (cap != 30 || frameGenerationEnabled != 0) return 0;
