@@ -533,6 +533,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // played from there): never the app's older save, or a new empty one, in its place
         if (testSave == null && chosen == null) { String why = AppStorage.saveFolderProblem(this, id); if (why != null) throw new IOException(why + " " + DefaultSaves.NOT_STARTED); }
         File dir = testSave != null ? new File(testSave) : chosen != null ? new File(chosen) : defaultSave(game, id);
+        if (testSave == null && chosen != null) {
+            String lv = getIntent().getStringExtra("variant");
+            if (lv != null && !lv.isEmpty() && new File(dir, lv).isDirectory()) dir = new File(dir, lv);
+        }
         // A picked save folder that is gone is never made again here: that would start a new empty save in its place (the launcher asks: the app's save, or pick it again)
         if (testSave == null && chosen != null && !dir.isDirectory()) throw new IOException(GameFile.saveGoneText(dir.getName()));
         // The save's lock first (kept while the game runs), then a restore (Restore saves…) or swap stopped part way is finished (SaveStore's journal, the host's
@@ -809,7 +813,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (variant != null) {   // Game settings › Aspect ratio: the pack's native-aspect modules (<pack>/<variant>/, loader.c) and the picture shown at that aspect
             env.add("DM_PATCH_VARIANT=" + variant);
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);
-        } else if (!aspectPlanOk) {   // PEANUTS: aspect_plan rows that do not cover this pack's main build: the game as shipped, not a squeezed picture
+        } else {
+            String lv = getIntent().getStringExtra("variant");
+            if (fpsVariantAtStart == null && lv != null && !lv.isEmpty()) env.add("DM_PATCH_VARIANT=" + lv);
+        }
+        if (variant == null && !aspectPlanOk) {   // PEANUTS: aspect_plan rows that do not cover this pack's main build: the game as shipped, not a squeezed picture
             shapeNote = "[nxlaunch] aspect ratio: the profile's aspect rows are for another game version; 16:9 kept";
         } else if (aspect != null && Profile.of(id) != null && Arrays.asList(Profile.of(id).cameraAspects.split(",")).contains(aspect)) {   // a shape the host's camera patch follows (game.tsv aspect rows): the picture at that shape, no variant
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);

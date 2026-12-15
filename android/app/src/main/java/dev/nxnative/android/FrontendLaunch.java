@@ -22,19 +22,28 @@ import java.util.List;
  * extras stay adb's (MainActivity.fromIntent).
  */
 public final class FrontendLaunch extends Activity {
+    private String launchVariant;
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved != null) { finish(); return; }   // recreated after it handed the game on
         Intent i = getIntent();
+        launchVariant = i.getStringExtra("variant");
         String tid = Frontend.titleId(i.getStringExtra("title_id"));
-        if (tid == null) tid = dev.peanuts.launch.FrontendFolder.titleIdOf(this, i);   // PEANUTS: an entry of the Frontend folder (<name> [<title ID>].nutshell) starts as its title ID, as a shortcut (#475)
+        if (tid == null) {
+            tid = dev.peanuts.launch.FrontendFolder.titleIdOf(this, i);   // PEANUTS: an entry of the Frontend folder (<name> [<title ID>].nutshell) starts as its title ID, as a shortcut (#475)
+            if (tid != null && (launchVariant == null || launchVariant.isEmpty())) launchVariant = nutshellVariant(i);
+        }
         Game pg = tid == null ? pickedGame(i) : null;   // a .nup used where it is, named by its document or by a path the app cannot open
         if (pg != null) { byGame(pg); return; }
         // PEANUTS begin: a pointer file (a custom Cocoon player, as Cocoon's .dpt for Vita) names the game in a few bytes, so a frontend can list a game whose
         // folder stays where it is: "[peanuts_title_id] <16 hex>" is a card on Home, "[peanuts_game] <path>" the game itself
         String path = tid == null ? pathOf(i) : null;
         String[] ptr = path == null ? null : pointer(new File(Frontend.normal(path)));
-        if (ptr != null && ptr[0] != null) tid = ptr[0];
+        if (ptr != null && ptr[0] != null) {
+            tid = ptr[0];
+            if (ptr.length > 2 && ptr[2] != null && (launchVariant == null || launchVariant.isEmpty())) launchVariant = ptr[2];
+        }
         // PEANUTS end
         if (!Environment.isExternalStorageManager() && !copiedGame(tid)) {   // a game copied into the app (GameCopy) needs no All files access
             dev.peanuts.ui.Toasts.makeText(this, "Turn on All files access for " + getString(R.string.app_name) + ", then start the game again.", Toast.LENGTH_LONG).show();
@@ -183,6 +192,7 @@ public final class FrontendLaunch extends Activity {
         // PEANUTS end
         Intent play = new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", pack).putExtra("frontend", true);   // PEANUTS: pack, not g.packDir
+        if (launchVariant != null && !launchVariant.isEmpty()) play.putExtra("variant", launchVariant);
         dev.peanuts.Screens.startGame(this, play);   // PEANUTS: Swap screens falls back to the current display if Android refuses the other one (#131)
         dev.peanuts.GameReturn.remember(this, g.titleId, g.name, g.gameDir, pack);   // PEANUTS: the app's icon goes back to this game while it runs (GameReturn)
         finish();
@@ -194,6 +204,22 @@ public final class FrontendLaunch extends Activity {
         if (game != null) h.putExtra("frontend_game", game.getPath());
         startActivity(h);
         finish();
+    }
+
+    /** Reads optional 3rd line variant (e.g. yomawari / shin) from a .nutshell entry file. */
+    private String nutshellVariant(Intent i) {
+        String p = pathOf(i);
+        if (p == null) return null;
+        File f = new File(Frontend.normal(p));
+        if (!f.isFile() || f.length() > 512) return null;
+        try {
+            List<String> lines = java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            if (lines.size() >= 3) {
+                String v = lines.get(2).trim();
+                if (!v.isEmpty() && v.matches("[A-Za-z0-9_-]+")) return v;
+            }
+        } catch (IOException ignored) {}
+        return null;
     }
 
     private void fail(String why) {

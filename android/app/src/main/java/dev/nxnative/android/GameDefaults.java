@@ -52,7 +52,7 @@ final class GameDefaults {
         ENTRIES.put("0100B1300FF08000", new Entry("ja", null, "bilinear", null, 0, "854x480", "PN_LOCK_SPIN=50"));                 // The Wonderful 101
         ENTRIES.put("0100BC4010896000", new Entry("zh-Hant", null, null, Boolean.TRUE, 2, null));                                  // Catherine: Full Body
         ENTRIES.put("0100C11009378000", new Entry("zh-Hant", null, null, Boolean.TRUE, 2, null));                                  // Valkyria Chronicles 4
-        ENTRIES.put("010043D00BA32000", new Entry("zh-Hant", null, null, null, 0, null, "DM_PATCH_VARIANT=yomawari"));             // Yomawari: The Long Night Collection
+        ENTRIES.put("010043D00BA32000", new Entry("zh-Hant", null, null, null, 0, null));                                          // Yomawari: The Long Night Collection
 
         // Language defaults from per-game branches
         for (String id : new String[]{
