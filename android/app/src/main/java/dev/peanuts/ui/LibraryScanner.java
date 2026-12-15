@@ -223,6 +223,8 @@ final class LibraryScanner {
             if (e.ready && samePath(e.gameDir, t.launch.getPath()) && !Upstream.otherProgram(e.titleId, t.titleId, e.gameDir)) return new File(e.packDir);   // not another game's of a collection's .nup
         for (File h : new File[] {t.home, t.home == null ? null : t.home.getParentFile()}) {
             if (h == null) continue;
+            File ap = new File(h, "android-pack");
+            if (new File(ap, "pack.tsv").isFile() && ready(t.titleId, t.launch, ap)) return ap;
             File[] kids = new File(h, t.titleId + "-work").listFiles(File::isDirectory);
             if (kids != null) for (File k : kids) if (new File(k, "pack.tsv").isFile()) return k;
         }
