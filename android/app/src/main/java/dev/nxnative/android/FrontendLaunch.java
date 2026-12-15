@@ -206,19 +206,32 @@ public final class FrontendLaunch extends Activity {
         finish();
     }
 
-    /** Reads optional 3rd line variant (e.g. yomawari / shin) from a .nutshell entry file. */
+    /** Reads optional 3rd line variant (e.g. yomawari / shin) from a .nutshell entry file or SAF URI. */
     private String nutshellVariant(Intent i) {
+        String text = null;
         String p = pathOf(i);
-        if (p == null) return null;
-        File f = new File(Frontend.normal(p));
-        if (!f.isFile() || f.length() > 512) return null;
-        try {
-            List<String> lines = java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8);
-            if (lines.size() >= 3) {
-                String v = lines.get(2).trim();
-                if (!v.isEmpty() && v.matches("[A-Za-z0-9_-]+")) return v;
+        if (p != null) {
+            File f = new File(Frontend.normal(p));
+            if (f.isFile() && f.length() <= 512) {
+                try { text = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); } catch (IOException ignored) {}
             }
-        } catch (IOException ignored) {}
+        }
+        if (text == null && i.getData() != null) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(i.getData())) {
+                if (in != null) {
+                    byte[] buf = new byte[512];
+                    int n = 0;
+                    for (int r; n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0; ) n += r;
+                    text = new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } catch (IOException | RuntimeException ignored) {}
+        }
+        if (text == null) return null;
+        String[] lines = text.split("\\r?\\n");
+        if (lines.length >= 3) {
+            String v = lines[2].trim();
+            if (!v.isEmpty() && v.matches("[A-Za-z0-9_-]+")) return v;
+        }
         return null;
     }
 
