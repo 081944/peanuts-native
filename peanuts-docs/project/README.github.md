@@ -32,7 +32,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.2.1 includes 197 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.2.2 includes 197 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -102,7 +102,7 @@ Peanuts Native 0.2.1 includes 197 games. The Companion column shows whether a ga
 | Hades II | `0100A00019DE0000` | 0.0.126424, 1.0.141667 | No |  |
 | Hogwarts Legacy | `0100F7E00C70E000` | 1.0.5 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
-| Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
+| Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000, 1.0.30000b, 1.1.33182 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
 | Hyrule Warriors: Age of Calamity | `01002B00111A2000` | 1.3.0, 1.4.1 | No |  |
 | Iconoclasts | `0100BC60099FE000` | 1.15p | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
 | INAZUMA ELEVEN: Victory Road | `0100B36008F90000` | 7.0.0 | No |  |
@@ -135,13 +135,13 @@ Peanuts Native 0.2.1 includes 197 games. The Companion column shows whether a ga
 | Mina the Hollower | `0100DCD01F306000` | 1.0.0 | No |  |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Monster Hunter Rise | `0100B04011742000` | 16.0.2 | No | <a href="https://github.com/bombastompa"><img src="https://img.shields.io/badge/bombastompa-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="bombastompa"></a><br><a href="https://github.com/stiben7"><img src="https://img.shields.io/badge/stiben7-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="stiben7"></a> |
-| Monster Hunter Stories 2: Wings of Ruin | `0100E21011446000` | 1.5.2 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
+| Monster Hunter Stories 2: Wings of Ruin | `0100E21011446000` | 1.5.2, 1.6.1 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | Monster Sanctuary | `0100A0F00DA68000` | 2.1.0 | Yes |  |
 | MotoGP 25 | `01006C7021024000` | 1.0.4 | No | <a href="https://github.com/ridhanwara"><img src="https://img.shields.io/badge/ridhanwara-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ridhanwara"></a> |
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 | Yes |  |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `01005A20190A6000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release) | `0100D2D0190A4000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
-| NBA 2K26 | `0100CBF022E18000` | 1.03 | No |  |
+| NBA 2K26 | `0100CBF022E18000` | 1.03, 1.10 | No |  |
 | New Pokémon Snap | `0100F4300BF2C000` | v0 | No | <a href="https://github.com/ssv0225"><img src="https://img.shields.io/badge/ssv0225-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ssv0225"></a> |
 | NieR:Automata The End of YoRHa Edition (Asian release) | `0100B8E016F76000` | 1.0.3 | No |  |
 | No More Heroes 3 | `01007C600EB42000` | 1.1.1 | No |  |
@@ -154,7 +154,7 @@ Peanuts Native 0.2.1 includes 197 games. The Companion column shows whether a ga
 | One Piece: Pirate Warriors 4 | `01008FE00E2F6000` | 1.0.0, 1.8.7 | No |  |
 | Ori and the Blind Forest: Definitive Edition | `010061D00DB74000` | 1.0.2 | No | <a href="https://github.com/ltkien0105"><img src="https://img.shields.io/badge/ltkien0105-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ltkien0105"></a> |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 | No |  |
-| Outer Wilds | `01003DC0144B6000` | 1.1.14 | No | <a href="https://github.com/murizada1"><img src="https://img.shields.io/badge/murizada1-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="murizada1"></a> |
+| Outer Wilds | `01003DC0144B6000` | 1.1.14, 1.1.15.1027 | No | <a href="https://github.com/murizada1"><img src="https://img.shields.io/badge/murizada1-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="murizada1"></a> |
 | Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | 1.0.1 | No | <a href="https://github.com/Filip722"><img src="https://img.shields.io/badge/Filip722-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Filip722"></a> |
 | Pepper Grinder | `0100B98019068000` | 1.0.4 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
 | Persona 4 Golden | `010062B01525C000` | 1.0.2 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
