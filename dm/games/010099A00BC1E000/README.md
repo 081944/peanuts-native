@@ -30,15 +30,9 @@ This profile was written from a survey of the game files, with its memory keys g
 
 ## Open
 
-- Not booted anywhere. The run-time keys (`render_cond`, `tex_flush_upload`, `tex_dirty_upload`, `core_preempt`, `present_interval`, …) keep their defaults.
+- Gameplay past the opening forest scene, the system Vulkan driver, and Mac runs have not been tested yet.
 - The `sdk` build is not one `dm/tools/sdk_patches.py` knows: its two function-matched patches (the node area cut and the address region alignment) found no function in it. Both concern virtual address memory, which this game does not have.
-- nn::gfx on SDK 5.4.0: NVN object sizes and the API version differ by SDK and were not checked for this build.
-- The `glslc*` imports resolve to nothing. If the game calls them, it needs a GLSLC module it does not ship.
-- With no vertex / pixel pairs, no vertex shader is padded for its pixel shaders; a pipeline may fail to link until the pairs are known from a run.
-- The NEX and network calls: whether the game starts and plays offline with what the host answers was not checked.
-- The movie path (CRI Mana over `movie::Decoder`) was not run.
-- No readiness rows (`readiness.tsv`): the game is not marked as supported on Android.
-- The profile has no row in the games table of [dm/games/README.md](../README.md) yet.
+- No readiness rows (`readiness.tsv`): the game is not marked as supported on Android yet.
 
 <!-- PEANUTS begin: picture shapes -->
 ## Picture shapes (Android)
@@ -46,3 +40,9 @@ This profile was written from a survey of the game files, with its memory keys g
 **Untested.** Game settings › Display offers **Fill the screen** on ? through 6 `aspect_plan` rows that nobody has seen on a device (the game is not in `peanuts/aspect-tested.tsv`, and the Fill choice says so). They are every place this build's main has the width,height pairs in data, from a scan of the code on 2026-11-21 with each expected word read on the pack; no community patch stands behind them. With Fill the 3D view may follow the screen, the HUD and menus may not, or the game may draw wrongly or not start. Fit and Stretch are unchanged. Open: every screen, at any shape.
 
 <!-- PEANUTS end -->
+
+## Android dedicated APK
+
+- **Configuration:** `android/games/010099A00BC1E000/` builds `dev.nxnative.android.re4` (`Resident Evil 4`), using the shared host, bundled Turnip, rounded-square control icon (`ic_re4`), bundled dual-screen companion (`assets/companions/re4` from `eden-duo-companions` `resident-evil-4-1.0.0`, `14` pages + `android-arm64-v8a` module for build `82c2a04a…`), and game-local paths under `/sdcard/Games/ResidentEvil4` (`android-pack`, `save`, `RomFS`, `updates/131072/exefs`, seeded language `zh-Hans`).
+- **Verification (2026-12-03):** Release-signed `re4-release.apk` installed over the existing package on an AYN Thor (Adreno 740, Turnip). `AutoLaunch` extracted `companions/re4` to `/sdcard/Games/ResidentEvil4/peanuts/re4/`, and the companion runtime loaded `010099A00BC1E000.so` (build `82C2A04A…`, 14 pages, 1 guest patch installed, game RomFS font opened) and displayed on `display 4 "Screen-2"`. `savegame00.sav` retained its SHA-256 hash, and the app was force-stopped afterwards.
+- **Verification (2026-12-02):** `pack_android.py` rewrote `main`, `subsdk0`, and `sdk` (v131072 / display 1.0.2) and built all 207 shaders (138 pixel, 69 vertex; 211 SPIR-V modules, all valid for `spirv-val`, Vulkan chain `3ab42fe3d929`, inputs `87f3c65c6b78`). On an Adreno 740 with bundled Turnip (Mesa 26.0.0-devel, driver ID 18), the dedicated debug APK reached the rendered Simplified Chinese title screen at 59.3–59.4 fps (`interval 1 100 %`, over 2,650 frames, no unexpected `[RED]`/`UNIMPL`/`CRASH` lines) with `DM_LANG=zh-Hans` and `DM_SAVE=/sdcard/Games/ResidentEvil4/save`. The existing save file (`savegame00.sav`) retained its SHA-256 hash, and the app was force-stopped afterwards. The system driver and gameplay past the title screen were not tested.

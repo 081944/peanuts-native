@@ -1,55 +1,19 @@
 # Outer Wilds (`01003DC0144B6000`)
 
-Update 1.1.14 (v65536) over the base game, SDK 14.3.0 (the same `sdk` build as the Batman: Arkham games'). Mobius Digital's Unity 2019.4.40f1 (IL2CPP) with FMOD, on NVN. Modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`.
-
-## Status
-
-Draft. With one tool fix built locally (the colour grading LUT, #2141) it boots and plays on both drivers with the picture as on the Switch: the intro, the title, a new expedition, the campfire and walking around the village, at 30, 40 and 60 fps. On current `dev` the intro, the title and every scene come out grey with dark rings on Turnip ([Rendering](#rendering)).
-
-## Tested on
-
-- 2026-12-06 and 2026-12-07, Retroid Pocket G2 (Snapdragon G2 Gen 2, Adreno 735, Android 15, 8 GB), a test app built from `dev` (24425704) with this profile and the LUT fix below, Turnip T30 (26.3.0-T30-1.4.359) and the Qualcomm system driver (762.31), build ID `30daeef6…` in the log: no crash and, with this profile's memory rows, no `[RED]` line but the Android stubs of the Mac renderer's statistics.
-
-## Builds
-
-| Version | Display | `main` build ID | `subsdk0` build ID | `sdk` build ID |
-|---|---|---|---|---|
-| v65536 (update) | 1.1.14 | `30daeef64b06974ca04d63e78e587766` | `c781dd63daf0ddcdb9975da50a198f93` | `2aef2cffb104ee7c9e212fd2f4c731e9` |
-
-## What it needs
-
-| Setting | Where | Why |
-|---|---|---|
-| `address_space 39` | [`game.tsv`](game.tsv) | the NPDM declares the 39-bit address space (META +0xc, type 3): the Switch's 64 GB alias region ([Memory](#memory)) |
-| `depth_mode zero` | `game.tsv` | the game calls `nvnDeviceSetDepthMode` with near = 0 (`[nvn] depth mode near=0`) |
-| `fps_lock` rows for `vSyncCount` and `fixedDeltaTime` | `game.tsv` | the game steps physics, the player and the camera 30 times a second ([Frame rate](#frame-rate)) |
-| `recommend any pso_async=off` | `game.tsv` | the LUT is drawn once; a skipped draw leaves it black for the session ([Rendering](#rendering)) |
-| The LUT generator's lost constants (#2141) | the shader tools | Turnip draws the scene grey with dark rings ([Rendering](#rendering)) |
+Update `1.1.15.1027` (`v327680`), NintendoSDK `14.3.0`. Mobius Digital / Annapurna Interactive's Unity `2019.4.40f1` (IL2CPP) game with FMOD on NVN.
 
 ## Files and shaders
 
-- RomFS: 320 files, 3.76 GB (`Data/StreamingAssets` 2.38 GB of asset bundles, the Unity data files, `Data/Managed`).
-- `shader_split.py` on `dev`: 20,199 shaders (10,075 pixel, 10,102 vertex, 21 compute, 1 geometry): 20,188 from the Unity assets and bundles, 11 GLSLC outputs of Unity's player in `main`. `shader_files.tsv`: the 12 files that hold them. Full split 13.7 s, targeted split 4.3 s (x86-64 Linux, WSL2); the four tables of the two are the same, byte for byte, and the profile's.
+- Modules: `main` (`cd9af768102ed946bf265100f3ccdeed`), `subsdk0` (`NintendoSDK_movie`, `c781dd63daf0ddcdb9975da50a198f93`), `sdk` (`nnSdk-14_3_0`, `2aef2cffb104ee7c9e212fd2f4c731e9`).
+- Shaders: 20,355 shaders (21 compute, 1 geometry, 10,153 pixel, 10,180 vertex; 19,532 in `Data/`, 442 in `StreamingAssets/`, 370 in `Resources/`, 11 in `main`; 21 compute facts, 46 variation pairs).
+- Add-on content: `aoc/1` (Echoes of the Eye).
 
-## Memory
+## Found on this game
 
-- **Resolved: a black menu, `texture object invalid while recording` and draws skipped for their index buffers.** `StandardAllocator` takes the 3.2 GB application pool as one address region at alias +0.06 GB, and Unity's own regions come after it: in the 4.38 GB alias region they reached +3.76 GB. A smaller pool does not help: with 1 GB and 2 GB the game crashed while loading (`MapPhysicalMemory` refused with the pool full, then a write to `NULL` in `Loading.PreloadManager`); it maps more than 2 GB. The NPDM declares the 39-bit address space, so `address_space 39` gives the alias region the Switch's 64 GB and the pool stays 3.2 GB: no red line since.
-- The other memory keys are the survey's; the NPDM declares 16 MB of system resource.
+- **60 fps unlock (`patches.py`, `game.tsv`):** `main` (`cd9af768102ed946bf265100f3ccdeed`) hardcodes `OWTime.s_fixedTimestep` to `1/30f` (`0x3d088889`) at `main+0x18eb5ac` (`09a1a772`); patching to `0991a772` restores `1/60f` (`0x3c888889`, PC 60 Hz physics default), paired with `present_interval display` and `fps_target 60` in `game.tsv`.
+- **ACEScc 2D LUT floor clamp (`dm/gfx/vk_android/vka_spvpatch.c` `vka_spv_aces_floor`, `DM_VK_ACES_FLOOR`):** Unity PostProcessing v2's 2D ACES LUT baker (`1336ea8a75a3b653`) clamped linear RGB with `NMax(0.0, x)` before `Log2`, producing `-inf` → `NaN` in HSV conversion on Vulkan/Adreno and baking pure black (space background) as grey with black halos around stars. Raising the `0.0` floor to `2^-16` (`0x37800000`, the ACEScc black floor) in any fragment shader containing `ACEScc_MIDGRAY` (`0x3ed3c1dc`), `Log2`, and `NMax`/`FMax` against `0.0` restores pure black deep space with crisp stars without rebuilding shader libraries.
 
-## Rendering
+## Android dedicated APK
 
-- **Open: the scene grey with dark rings around bright stars (Turnip).** Unity Post Processing v1's `Hidden/Post FX/Lut Generator` (pixel shader `1336ea8a75a3b653`) builds the 1024 x 32 colour grading LUT. Its ACEScc conversion lost two half-precision subnormal constants (the threshold 2^-15 and 2^-16) when it was compiled for the Switch, so black takes `log2(0)`. Banana Native's translator restores the two constants for exactly this shader (its `unity_acescc_lut`, matched by the code's SHA-256 from the SPH); the code here is byte for byte that one. With that change built locally the intro is black with clean stars on Turnip. Not a profile matter: #2141. Making `log2(0)` return -inf in the translator instead did not change the picture.
-- **Resolved by the profile: the whole picture black on Qualcomm's driver.** The LUT is drawn once at scene load; with background pipelines (`DM_VK_PSO_ASYNC`, the launcher's default) its draw was skipped while its pipeline was made on a cold cache, and the LUT stayed all zeros, alpha too (`DM_VK_IMG_DUMP=1024x32`, RGBA16F). With `DM_VK_PSO_ASYNC=0` the title draws right, so the profile recommends background pipelines off.
-
-## Frame rate
-
-- 30 fps on the Switch: the game's one quality level ("Switch") has `vSyncCount` 2, and the game sets `Time.fixedDeltaTime` to 1/30 at run time (the `TimeManager` in `globalgamemanagers` has 1/60), so physics, the player and the camera step 30 times a second: presenting at 60 alone looked like 30. Read live with `DM_CTL` `memdump`: `targetFrameRate` -1, `vSyncCount` 2, `fixedDeltaTime` 0.0333.
-- The `fps_lock` rows keep both at the cap: Unity's managers are a table at `main+0x4c83608` (`GetManagerFromContext`, `main+0x5c6fb0`); `QualitySettings` is index 11 (levels at +0x30, 0xa8 bytes each, `vSyncCount` at +0x68; `set_vSyncCount` `main+0xe48d70`), `TimeManager` index 7 (`SetFixedDeltaTime` `main+0x643ce4` writes the step at +0x48 and +0x50 and its rate at +0x58). At the 60 cap the live values read `vSyncCount` 1, `fixedDeltaTime` 0.0167, rate 60.
-- Measured on the Retroid Pocket G2 (Turnip T30): at 60, 16.67 ms median and p95 16.7 to 16.8 ms in play; at 30, 33.3 ms median. The player found the camera smooth and the game's speed right at 40 and 60 (physics steps in seconds, so the speed does not change with the cap). Entering play the game itself loads on its main thread: frames of up to 1 s at any cap (no GPU time, no new pipeline), then none.
-
-## Open
-
-- #2141; then the runs again on a build of `dev`.
-- The runs the profile rules ask for: 10 minutes or more past the first scene on Turnip 27.0.0-R2 and on Qualcomm's driver, a 30-minute soak per driver with the memory sampled, frame times at 40.
-
-On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
+- **Configuration:** `android/games/01003DC0144B6000/` builds `dev.nxnative.android.outerwilds` (`Outer Wilds`), using the shared host, bundled Turnip, rounded-square control icon (`ic_outerwilds`), and game-local paths under `/sdcard/Games/OuterWilds` (`android-pack`, `save`, `RomFS`, `aoc/1`, seeded language `zh-Hans`).
+- **Verification (2026-12-01):** `patch_nso.py` rewrote `main` with the `0x18eb5ac` 60 Hz physics cut (`cuts 1`). On an Adreno 740 with bundled Turnip (Mesa 26.0.0-devel R8, driver ID 18), the dedicated debug APK (`dev.nxnative.android.outerwilds`) logged `pixel shader 1336ea8a75a3b653: 3 ACEScc floor clamps raised 0.0 → 2^-16 (DM_VK_ACES_FLOOR)` and `present tick 60 Hz, interval mode display`, rendered the title screen with pure black space background and crisp stars (verified by screenshot), and held a locked **60.0 fps** across frames 1200–2700 (300/300 frames, 0 dropped, on-screen p99 16.66–16.67 ms, 296–298 draws in 31 render passes, recording 1.84 ms, GPU busy p50 11.2–11.3 ms at 295–401 MHz) with `DM_LANG=zh-Hans` and `DM_SAVE=/sdcard/Games/OuterWilds/save`. The app was force-stopped afterwards. The system driver and gameplay past the title screen were not tested.

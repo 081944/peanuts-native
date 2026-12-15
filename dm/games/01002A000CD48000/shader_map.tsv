@@ -1,4 +1,4 @@
-# kind: evidence  01002A000CD48000 shaders (provisional profile) (MT Framework SPK in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  Resident Evil 6 shaders (from the verified nx2android bring-up) (MT Framework SPK in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 ps_nativenxx64.bin	0	pixel	0093e29fbe37049d	/nativeNXx64/sa/NX_64/Demo.arc#sc/NX_64/Demo#MTSPK@0x10009c8

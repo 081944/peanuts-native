@@ -1398,6 +1398,7 @@ public final class MainActivity extends Activity {
     private boolean addWithPack(File game, String id, File packDir, List<String> replace) {
         String err = add(game, id, packDir, replace);
         if (err != null) { error(err); return false; }
+        GameDefaults.seed(this, id, game);
         refresh();
         if (packDir.equals(pendingPackPick)) Folders.pickedPack(this, id, packDir.getPath());   // a pack folder the user picked is remembered for this game's next pick and updates
         String note = "";

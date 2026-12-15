@@ -17,6 +17,7 @@ nxGames.each { g ->
 def nxGenericHost = providers.gradleProperty('nxGenericHost').getOrElse(providers.gradleProperty('nxApp').getOrElse('') == 'peanuts' ? 'true' : 'false') == 'true'   // PEANUTS: on by default for the Peanuts app; -PnxGenericHost=false gives one host per title
 // The mod libraries (android/host/CMakeLists.txt): one CMake target pn_mod_<name> per folder of dm/mods, packed beside libnxhost.so; the host opens one only for a gate it serves (dm/host/hle_mod.c)
 def nxModLibs = (file('../../dm/mods').listFiles() ?: []).findAll { it.isDirectory() }.collect { "pn_mod_${it.name}".toString() }.sort()
+def nxRtLibs = (file('../../dm/games').listFiles() ?: []).findAll { new File(it, 'runtime_android.c').isFile() }.collect { "pn_rt_${it.name}".toString() }.sort()
 // -PnxApp=<suffix> builds another test app, dev.nxnative.android.<suffix> ("Peanuts Native <suffix>", or -PnxLabel), beside the test app: one game's bring-up (-PnxApp=mkw) installs
 // without replacing the test app other agents run. It is a test app (saves-test/), with its own files folder (Android/data/dev.nxnative.android.<suffix>/files: env.txt, logs)
 def nxApp = providers.gradleProperty('nxApp').getOrElse('')
@@ -521,7 +522,7 @@ android {
                 // run time, instead of a compiled-in pair per title - gated here, not on by default, so the per-title path (today's APK) stays available.
                 if (nxGenericHost) {
                     arguments '-DNX_GENERIC_HOST=ON', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
-                    targets(*(['nxhost', 'nxlaunch', 'nxadreno', 'hook_impl', 'main_hook'] + nxModLibs + (nxApp == 'peanuts' ? ['nximport'] : [])))
+                    targets(*(['nxhost', 'nxlaunch', 'nxadreno', 'hook_impl', 'main_hook'] + nxModLibs + nxRtLibs + (nxApp == 'peanuts' ? ['nximport'] : [])))
                 } else {
                     arguments "-DNX_GAMES=${nxGames.join(',')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
                     // a host and its shim per game, then the custom GPU drivers' loader and hooks (DM_VK_DRIVER)

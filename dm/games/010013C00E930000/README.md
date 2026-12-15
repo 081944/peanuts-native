@@ -12,6 +12,7 @@ Update 1.0.30000 (v655360) over the base game, SDK 20.5.8. Unity 6000.0.50f1 IL2
 | `nn::hid::GetDebugPadStates` | host, `hle_hid.c` (every game) | an `nn::diag` abort in the first frames; see [Services](#services) |
 | `shader_groups /Data/=data` | `game.tsv` | everything is under `Data/`: the player's serialized files and the `StreamingAssets` bundles |
 | No `pad_layout` (the 2D default) | `game.tsv` | A binds, B jumps, Y attacks; see [Input](#input) and [Open](#open) |
+| `push_desc_qcom_old off` <!-- PEANUTS --> | `game.tsv` | Android: brief lighting artefacts on Qualcomm's driver before 512.800 with push descriptors on; see [Tested on Android](#tested-on-android) |
 
 ## Frame rate
 
@@ -56,7 +57,7 @@ The test app with this profile only (`-PnxGames=010013C00E930000`), the pack mad
 
 Cinematics play at 30 fps, as the game asks, and the game at 60. Input was the Odin 2's built-in controls; the touchscreen was not used.
 
-**Push descriptors on Qualcomm's driver before 512.800.** With push descriptors on (the default), the Odin 2's Qualcomm driver showed brief lighting artefacts in play; with `DM_VK_PUSH_DESC=0` in `env-010013C00E930000.txt` the same stretch showed none, and with the line removed they came back. Turnip showed none with push descriptors on. The profile asked for `push_desc_qcom_old off` (draw and compute layouts took descriptor sets on that driver only), as Untitled Goose Game and Sea of Stars did; since 0.1.11 the replay's rule for Qualcomm's driver before 512.800 (descriptor writes one thread at a time, `DM_VK_DESC_LOCK`) replaces the profile's `push_desc_qcom_old off` for every game (the log says `[auto] DM_VK_DESC_LOCK=1`), not yet checked on this game ([rendering.md](../../../peanuts-docs/reference/rendering.md#push-descriptors-corrupt-deferred-ubo-updates-inside-a-render-pass-on-qualcomms-driver-android)). It cost no CPU here: command recording took 2.10 ms a frame (median) both ways. The artefacts were too brief to catch in a screenshot.
+**Push descriptors on Qualcomm's driver before 512.800.** With push descriptors on (the default), the Odin 2's Qualcomm driver showed brief lighting artefacts in play; with `DM_VK_PUSH_DESC=0` in `env-010013C00E930000.txt` the same stretch showed none, and with the line removed they came back. Turnip showed none with push descriptors on. The profile asks for `push_desc_qcom_old off` (draw and compute layouts take descriptor sets on that driver only; the log says `[auto] DM_VK_PUSH_DESC=0`), as Untitled Goose Game and Sea of Stars do ([rendering.md](../../../docs/reference/rendering.md#push-descriptors-corrupt-deferred-ubo-updates-inside-a-render-pass-on-qualcomms-driver-android)). It cost no CPU here: command recording took 2.10 ms a frame (median) both ways. The artefacts were too brief to catch in a screenshot.
 
 **Frame rate.** The game asks for 60 fps and held it on both devices and both drivers; the profile offers no cap. The game has no on-screen timer and the host has no game-speed line for it, so game speed is not measured (see Open).
 
@@ -68,15 +69,21 @@ On the release list from 0.1.10 (`peanuts/release-titles.txt`, so in the default
 
 **Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 20 of 2,118 RomFS files that hold shaders. On a Mac, a full split of 1.0.30000 (with `DM_SPLIT_FILES`) took 10.7 s and a targeted one (`DM_SPLIT_TARGETED=1`) 1.9 s; both found the same 2,450 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and the targeted split's tables are the profile's.
 
+**Another build: update 458752 (1.0.28891).** A dump of the base game with update 458752 (the title screen says 1.0.28891) also runs, from the same profile: `main` is another build (`02248634ab6a28c54b2c0dec5c355778`) and `subsdk0` and `sdk` are the ones 1.0.30000 has. The profile registers both builds (two `build` rows) and its shader tables are the union of the two versions: 2,450 keys of 1.0.30000 plus the 200 vertex and pixel shaders 1.0.28891 has that 1.0.30000 does not. [`shader_optional.tsv`](shader_optional.tsv) names the 404 keys 1.0.30000 has and 1.0.28891 lacks, and the 200 keys the other way round, so a dump of either version packs from the profile; the library holds the shaders of the build the pack was made from (2,246 here, against 2,450 for 1.0.30000), the missing ones listed in `pkg/_absent.tsv`. The tables came from the 1.0.30000 profile and this dump's split merged by hand (`shader_split.py` writes a version's tags only when it splits both dumps together); its display version is read from the title screen because a `.nup` carries no control data.
+
+Tested on the AYN Thor (Turnip 26.0.0-R8, Vulkan 1.4.335, Adreno 740), the app `dev.nxnative.android.silksong` with the pack in `/sdcard/Games/Silksong`: 2,246 shaders load and translate in the pack, 124 graphics and 67 compute pipelines, none failed; about 7 minutes of play by hand ran at 60.0 fps (frame time p50 16.66 ms, p95 16.8 ms, max 18.4 ms, p99 16.67 ms), 8 frames dropped at loads, footprint about 2.1 GB, no crash. The only `[RED]` lines are the host's Metal counter stubs (`mtl_*`, every Android run) and one AAudio stream teardown warning when the app was force-stopped.
+
+**Update 720896 (1.0.30000b).** A repack of 1.0.30000: the three module build IDs are v655360's (`main` `fc9ea4cc…`, `subsdk0` `c89c804f…`, `sdk` `e01950c5…`), so it has its own `build` row and nothing in the rewrite or the host differs. A split of the base and this update finds the same 2,450 shaders as 1.0.30000; the 200 keys only 1.0.28891 has are absent from it and `shader_optional.tsv` allows that, and the library is the profile's (5.7 MB, inputs `e7b8258467d3`), not the 458752 pack's. On the AYN Thor the title screen renders at 60.0 fps with 54 graphics and 67 compute pipelines and none failed. One pitfall: a launch with the previous build's pipeline cache (`.banana/cache/temp` beside the save) replays keys the pack's library does not hold and logs `[RED] vk: shader … not in the shader library; its draws are skipped`; clearing that folder removes them. The game's own version string reads 1.0.30000. The `.nup` on the phone keeps this update's package alone (6.83 GB, from 10.56 GB while 1.0.28891's package was in it too; each file's SHA-256 checked after the rewrite), and the run above was from it.
+
 <!-- PEANUTS end -->
 
 ## Found on this game
 
 General host changes first needed here; each applies to every game:
 
-- **`hid::GetDebugPadStates`**, the history form (`hle_hid.c`): [History reads fill every requested entry](../../../peanuts-docs/reference/services.md#history-reads-fill-every-requested-entry).
-- **Unity 6 memory with no StandardAllocator and no heap**, and the NSP script's 5 GB block for every game with an NPDM system resource (`profile_guess.py`): [Unity 6 takes its memory with no StandardAllocator and no heap](../../../peanuts-docs/reference/memory.md#unity-6-takes-its-memory-with-no-standardallocator-and-no-heap), [dm/games/README.md, Adding a game](../README.md#adding-a-game).
-- **Unity 6 `Shader` objects** read from the bundles' own type trees: [Unity 6 Shader objects](../../../peanuts-docs/reference/shaders.md#unity-6-shader-objects).
+- **`hid::GetDebugPadStates`**, the history form (`hle_hid.c`): [History reads fill every requested entry](../../../docs/reference/services.md#history-reads-fill-every-requested-entry).
+- **Unity 6 memory with no StandardAllocator and no heap**, and the NSP script's 5 GB block for every game with an NPDM system resource (`profile_guess.py`): [Unity 6 takes its memory with no StandardAllocator and no heap](../../../docs/reference/memory.md#unity-6-takes-its-memory-with-no-standardallocator-and-no-heap), [dm/games/README.md, Adding a game](../README.md#adding-a-game).
+- **Unity 6 `Shader` objects** read from the bundles' own type trees: [Unity 6 Shader objects](../../../docs/reference/shaders.md#unity-6-shader-objects).
 
 ## Open
 

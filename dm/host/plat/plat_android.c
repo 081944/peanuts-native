@@ -74,10 +74,10 @@ static int vm_copy(uint64_t addr, void *local, size_t len, int wr) {
     }
     return -1;
 }
-int plat_mem_read(uint64_t addr, void *out, size_t len) { return vm_copy(addr, out, len, 0); }
+__attribute__((visibility("default"))) int plat_mem_read(uint64_t addr, void *out, size_t len) { return vm_copy(addr, out, len, 0); }
 int plat_mem_write(uint64_t addr, const void *src, size_t len) { return vm_copy(addr, (void *)src, len, 1); }
 // /proc/self/maps: the first mapping that ends above addr (as vm_region: the one holding addr, or the next one)
-int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) {
+__attribute__((visibility("default"))) int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) {
     FILE *f = fopen("/proc/self/maps", "re"); if (!f) return -1;
     char line[512]; int r = -1;
     while (fgets(line, sizeof line, f)) {
@@ -114,7 +114,7 @@ void *plat_mem_alias(void *addr, size_t len) {
 }
 int plat_mem_alias_at(void *at, void *addr, size_t len) { return at && shared_view(at, addr, len) == at ? 0 : -1; }
 void plat_icache_invalidate(void *p, size_t len) { __builtin___clear_cache((char *)p, (char *)p + len); }
-size_t plat_page_size(void) { return (size_t)getpagesize(); }
+__attribute__((visibility("default"))) size_t plat_page_size(void) { return (size_t)getpagesize(); }
 // The guest block goes where the Vulkan probe found free space and placed its maps (0x4000000000, 256 GiB into the 39-bit user space), so later placed Vulkan memory
 // (peanuts-docs/development/android/PORTING.md, next steps) lands at known addresses, and never above 1 << 39: a kernel with 48-bit user addresses would otherwise hand out 0x7f.. addresses the
 // probed phone cannot have. DM_GUEST_BASE=<hex> picks another start. MAP_NORESERVE: the block is address space only, nothing is charged until it is mapped.
@@ -940,7 +940,7 @@ void plat_sha256_final(uint8_t out[32], plat_sha256_t *c) {
     plat_sha256_update(c, pad, k + 8);
     for (int i = 0; i < 8; i++) { out[4 * i] = (uint8_t)(s->h[i] >> 24); out[4 * i + 1] = (uint8_t)(s->h[i] >> 16); out[4 * i + 2] = (uint8_t)(s->h[i] >> 8); out[4 * i + 3] = (uint8_t)s->h[i]; }
 }
-void plat_sha256(const void *p, size_t n, uint8_t out[32]) { plat_sha256_t c; plat_sha256_init(&c); plat_sha256_update(&c, p, n); plat_sha256_final(out, &c); }
+__attribute__((visibility("default"))) void plat_sha256(const void *p, size_t n, uint8_t out[32]) { plat_sha256_t c; plat_sha256_init(&c); plat_sha256_update(&c, p, n); plat_sha256_final(out, &c); }
 
 // ---- Sorting ----
 static void msort(uint8_t *a, uint8_t *t, size_t n, size_t sz, int (*cmp)(const void *, const void *)) {

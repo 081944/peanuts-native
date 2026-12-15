@@ -9,6 +9,13 @@
     JNI_OnLoad;
     Java_*;
     peanuts_ovl_block;   /* PEANUTS: dm/peanuts/peanuts_graph.c, which libnxlaunch calls (nxlaunch.c overlaySet) */
+    g_mod;
+    g_nmod;
+    plat_mem_read;
+    plat_mem_region;
+    plat_page_size;
+    plat_sha256;
+    thr_cur_handle;
   local:
     *;
 };

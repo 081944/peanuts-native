@@ -1,65 +1,63 @@
 # Inscryption (`010027F017B12000`)
 
-Update 1.41.2 (v196608) over the base game, SDK 14.3.0, NVN. Unity 2019.4.39f1 (IL2CPP), with FMOD; modules `main`, `subsdk0` (NintendoSDK_movie) and `sdk`. It was made from the survey with `dm/games/profile_guess.py`, with no Mac build. Only this update is registered. `subsdk0` and `sdk` are the same builds as PICROSS S9's ([`010021A0197BA000`](../010021A0197BA000/README.md)), another Unity 2019.4 game on SDK 14.3.0.
-
-Run on Android only from this profile ([Tested on Android](#tested-on-android)).
-
-## Status
-
-- **Android (AYN Odin 2, 2026-12-03):** plays at 30 fps (the game's own interval 2) on Qualcomm's driver 512.676 and on Turnip T30, from a new save through the opening, the first card battles and across the map. Qualcomm: about 22 minutes, p50 33.33 ms, 0.01 % dropped, 1,948 MiB peak; Turnip: about 20 minutes, p50 33.33 ms, 0.01 % dropped, 2,503 MiB peak. No crash, no `[RED]` line. Game speed 1.00. On 2026-12-09 (a newer test app): Turnip 27.0.0-R2 17.6 minutes played and a 30-minute idle soak, 30 fps, footprint flat at about 2.5 GB, no audio underrun. Details in [Tested on Android](#tested-on-android).
-- **Smoke route** ([`smoke.tsv`](smoke.tsv)): an empty save, "press any button", Continue (a first start has New Game locked) and Leshy's first lines into the first card battle. Run on the Odin 2 (Turnip T30) with `peanuts/scripts/device_smoke.py`: PASS.
+Update 1.41.2 (v196608) over the base game, SDK 14.3.0. Unity 2019.4.39f1 IL2CPP with FMOD on NVN. Modules `main`, `subsdk0` (the SDK's movie module) and `sdk`. The update carries the whole RomFS, so the `.nup` holds update 196608 alone (3.36 GB) and the base game is not in it. First bring-up, on Android only: the title, the menu (Chinese, from the seeded `zh-Hans`), a new game's opening and the first card game, where the hand, the eight table slots, the dialogue and the camera all render. No Mac or iOS build was made, no host change was needed and no rewriter cut of the game's own modules.
 
 ## What it needs
 
 | Setting | Where | Why |
 |---|---|---|
-| `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | [`game.tsv`](game.tsv) | the survey's guess: the NPDM declares virtual address memory and `main` sets a heap. The guess held: the address region reached 3.51 GB of the 4.38 GB alias region (the Android log's `[mem] alias region mapped up to +3.51 GB`) |
-| `sys_resource 0x1000000` | `game.tsv` | the NPDM declares 16 MB of system resource |
-| `shader_groups /Data/=data` | `game.tsv` | every shader is a Unity Shader object in the UnityFS data under `Data/` |
+| `sys_resource 0x1000000` | [`game.tsv`](game.tsv) | the NPDM's 16 MB of system resource: virtual address memory |
+| 5 GB guest layout with the hardware pool: `mem_reserve 0x140000000`, `mem_alias 0x118000000`, `mem_stack 0x10000000`, `app_pool 0xCD500000` | `game.tsv` | the block of the other Unity games with virtual address memory; the run maps 1.26 GB and stays inside it ([Memory](#memory)) |
+| `depth_mode zero` | `game.tsv` | the build logs `depth mode near=0`, so the pipeline bases made before the game runs take the `main0_z` vertex entries |
+| `present_interval display`, `fps_limit 60`, caps 30 to 60 | `game.tsv` | the game asks for present interval 2, the only thing holding it at 30 fps; with display pacing it runs 60 ([Frame rate](#frame-rate)) |
+| `shader_groups /Data/=data` | `game.tsv` | everything is under `Data/`: the player's serialized files and the `StreamingAssets` bundles |
+| No `pad_layout` (the 2D default) | `game.tsv` | the pad and the left stick move the menu selection and the in-game camera, A confirms and B goes back |
+| SDK-wide cuts of `sdk` (`AddressRegionManager`: node area 1 GB → 62 MB, region alignment 4 MB / 32 MB / 1 GB → 2 MB) | `dm/tools/sdk_patches.py` `MATCH_CUTS`, `sdk` build `2aef2cff…` | the rules every SDK 14 build takes; both apply here by function match |
 
-## Files
+## Memory
 
-- RomFS: 111 files, 3.09 GB; the shaders are in 6 of them (Addressables bundles under `Data/StreamingAssets/aa/Switch/`, `resources.assets`, `sharedassets0.assets` and Unity's built-in resources).
+- The NPDM declares 16 MB of system resource, so `IsVirtualAddressMemoryEnabled` is true: `nninitStartup` hands application pool − used to StandardAllocator as one 3.14 GB region at alias +0.06 GB (returning to `main+0x325110`) and sets no heap.
+- Measured (AYN Thor, Turnip 26.0.0-R8, first run, about 20 minutes from the title to the first card game): 1.26 GB of the alias region mapped, the highest region at +3.76 GB of 4.38 GB, footprint 1.51 GB at the title and 1.57 GB at its peak, thermal status 0. About 0.6 GB of the alias region was left, so later chapters are worth watching ([Open](#open)).
+- The `sdk` module takes the SDK-wide cuts above; the region alignment matters here as on [Subnautica: Below Zero](../010014C011146000/README.md#memory), because Unity's regions are sized N MB + 252 KB and spill past the sdk's size classes.
 
-## Shaders
+## Files and shaders
 
-- **Current:** 74,397 shaders (39,194 vertex, 35,121 pixel, 58 compute, 24 geometry) from the UnityFS data, read by `unityfs.py` with no change, plus 11 GLSLC outputs in `main` (Unity's player's own). On Android all 74,397 translate and pass `spirv-val` (Vulkan 1.3); the library is 320.6 MB.
+- RomFS: 111 files, 3.3 GB, all under `Data/`: the player's serialized files (`resources.assets` 345 MB, `resources.assets.resS` 1.73 GB, `globalgamemanagers`, `sharedassets*.assets`), 318 MB of `.bundle` files in `Data/StreamingAssets`, `Data/Managed` and `Data/Plugins`.
+- 74,397 shaders: 39,194 vertex, 35,121 pixel, 58 compute and 24 geometry, read by `unityfs.py` with Unity 2019.4's layouts, from the `Shader` objects of the serialized files and the bundles; 11 are the player's GLSLC outputs in `main`. `shader_map.tsv` is 7.4 MB and `pso_pairs.tsv` 1.3 MB, the largest of any profile.
+- The Android library has 79,117 modules in 320.6 MB; all pass `spirv-val` (Vulkan 1.3). Of what a readiness row could ask for, it needs shader draw parameters (the 39,194 vertex modules), the geometry shader feature (24 modules), storage image writes without format (28 modules) and subgroup ballot, shuffle and vote (30 modules); none uses more than Vulkan's minimum shared memory (`dm/tools/library_caps.py` on the v196608 library).
+- The first start makes the 58 compute pipelines ahead in 0.6 s (`compute warm-up: 58 of the library's 58 compute shaders`) and builds the rest of what it draws as it goes: 109 graphics pipelines by the first card game, 0 failed.
+
+## Frame rate
+
+- 60 fps, not the Switch's 30: the game asks for present interval 2, which `present_interval display` ignores, and nothing else holds it at 30 — with the interval pinned (or `DM_PRESENT_INTERVAL=display` alone) the run is a steady 60.0 fps at interval 1, so there is no engine-side 30 cap to write. Measured: 60.0–60.1 fps, frame time p50 16.7 ms, GPU busy p50 4.8–6.2 ms with 28 to 125 draws.
+- Its animations follow the time that really passed (Unity's `deltaTime`; the PC version runs uncapped): from the same save, the view before the pan, the hand framing and the board reached by a 0.4 s stick hold match at 30 and 60 fps screenshot for screenshot, as on [Monster Train 2](../010051701FB46000/README.md#frame-rate).
+- The profile sets `fps_limit 60` with caps 30 to 60 (`fps_limit_max 60`, `fps_limit_min 30`).
 
 ## Tested on Android
 
-The test app with this profile only (`-PnxGames=010027F017B12000`), the pack made on a Mac from the `.nup` of the base and the update; the build IDs are the `build` row's (`main` `036a768c…`, `subsdk0` `c781dd63…`, `sdk` `2aef2cff…`). Of what a readiness row could ask for, it needs shader draw parameters (39,194 vertex modules), geometry shaders (24 modules) and storage image write without format (28 modules) (`dm/tools/library_caps.py` on the v196608 Android library, 74,397 modules); no module uses more than Vulkan's minimum shared memory.
+The test app with this profile only (`android/games/010027F017B12000`), the pack made from the `.nup` of update 196608: `/sdcard/Games/Inscryption` holds the `.nup` (3.36 GB), the pack (411.7 MiB, whose shader library is 320.6 MB) and `save`. The build IDs are the `build` row's (`main` `036a768c…`, `subsdk0` `c781dd63…`, `sdk` `2aef2cff…`); the rewrite cuts nothing in `main` or `subsdk0`.
 
 | Device | Driver | Readiness | Result |
 |---|---|---|---|
-| AYN Odin 2 (Snapdragon 8 Gen 2, Adreno 740, 11.0 GiB, Android 13) | Qualcomm (Driver Build 1a285a84ae, I2991b7e11e, dated 06/04/23; compiler E031.41.03.36; driver version 0x802a4000, 512.676) | passes | a new save: the opening, the first and second card battles, the map and the first items. About 22 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 34.03 ms, worst 34.52 ms; slowest 609 ms at the first load), 5 of 40,188 frames dropped (0.01 %), footprint 1,895 MiB typical and 1,948 MiB peak, no crash |
-| AYN Odin 2 | Turnip T30 (PurpleVK 26.3.0-devel, git-62ac221a33; package 26.3.0-T30-1.4.359; driver version 0x6802063) | passes | from that save on, a fresh pipeline cache: further across the map, more battles, sacrificing creatures and their effects. About 20 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 33.76 ms, worst 34.21 ms; slowest 524 ms at the first load, the only fps report under 29.6 being 21.0 during that load), 4 of 36,586 frames dropped (0.01 %), footprint 2,486 MiB typical and 2,503 MiB peak, no crash |
+| AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 14.9 GiB, Android 13) | Turnip 26.0.0-R8 (Mesa 26.0.0-devel, git-5ac41be677; driver version 0x6463063; Vulkan 1.4.335) | passes | a save played with scripted input for about 20 minutes: the title, the menu (Chinese), a new game's opening and the first card game — dialogue, the hand with a wolf card, the eight table slots and the camera — at the game's own 30.0 fps (interval 2) first, and at 60.0–60.1 fps (interval 1) with `present_interval display`; 109 and 64 graphics + 58 compute pipelines, 0 failed, footprint 1.51 GB typical and 1.57 GB peak, thermal status 0, no crash and no `[RED]` line but the host's Metal counter stubs |
 
-2026-12-09, the test app built from `dev` `e9f46a1a` with this profile (`peanuts-native-0.1.11-dev`). The times are real time (the game runs at 30 fps):
+- Input was the scripted `ctl.txt` (d-pad, left stick, A and B); a physical pad and the touch screen were not used.
+- Sound: one `AudioOut` (AAudio, 48 kHz stereo) with 2 underruns in the first 2,000 device callbacks (35 ms zero-padded at startup) and none after; nobody has listened to it yet.
+- The driver differences are keyed on what the driver reports (`driverID` 18), as everywhere else in the host.
 
-| Device | Driver | Readiness | Result |
-|---|---|---|---|
-| AYN Odin 2 | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver version `0x6863063`) | passes | an empty save, played by hand: several card battles. 17.6 minutes, 30 fps median (frame time p50 33.33 ms, p95 window median 34.13 ms, worst 34.72 ms; slowest 546 and 245 ms, both at loads), 5 of 31,486 frames dropped (0.02 %), footprint 2,517 MiB typical and 2,553 MiB peak, no audio underrun, no crash |
-| AYN Odin 2 | Turnip 27.0.0-R2 (Mesa 27.0.0-devel git-2648b2059f, driver version `0x6863063`) | passes | soak, not played: an empty save, the smoke route, then no input at the first card battle. 30 minutes, 30 fps (p50 33.33 ms, p95 window median 34.03 ms, worst 34.49 ms), 4 of 53,986 frames dropped, footprint 2,488 to 2,513 MiB (flat), 0 underruns in 319 audio summaries, no crash |
+## Routes
 
-None of the runs have a `[RED]` line. The overlay is drawn by the present on both drivers. Input was the Odin 2's built-in controls; the touchscreen was not used.
-
-**Frame rate.** The game sets its present interval from 1 to 2 itself soon after boot (`the game sets present interval 1 → 2`), so it runs at 30 fps on the 60 Hz panel, and it held 30 fps on both drivers. The host's present cap does not apply (`this main has neither a frame step nor an engine frame limit`), so the profile offers no cap and the game keeps its own pacing.
-
-**Game speed.** 1.00, from a 10 s idle animation loop (the eyes in the dark behind the table, 300 frames a cycle) timed over 60 s on Turnip. It assumes the loop is meant to last 10 s; the game has no clock to check it against.
-
-**Fast Prepare.** [`shader_files.tsv`](shader_files.tsv) names the 6 of 111 RomFS files that hold shaders. On a Mac, a full split of 1.41.2 (with `DM_SPLIT_FILES`) took 20.0 s and a targeted one (`DM_SPLIT_TARGETED=1`) 7.8 s; both found the same 74,397 shaders and wrote the same `shader_map.tsv`, `shader_facts.tsv`, `shader_pairs.tsv` and `pso_pairs.tsv`, byte for byte, and they are the profile's.
-
-## Builds
-
-| Version | Display | `main` | `subsdk0` | `sdk` |
-|---|---|---|---|---|
-| `v196608` | `1.41.2` | `036a768cdcdcd742818c6d959ed77a0a` | `c781dd63daf0ddcdb9975da50a198f93` | `2aef2cffb104ee7c9e212fd2f4c731e9` |
-
-The base game (`v0`) is not listed: the update is the package build. Every Android run above used this build (the build IDs in the logs).
+- From a fresh save, once the title shows (`按任意键开始`): `A` at the menu's `新游戏`, then `A` on `继续` once the menu returns — the game writes its save at the new game, and `继续` opens the cabin. The opening's narration advances with `A`; the card game is played with the left stick and `A`.
+- The opening credits (the studio and voice-actor crawl) are reached from the menu's fourth icon; `B` returns to the menu.
 
 ## Open
 
-- **Android, not checked.** The game past the early part of Act 1 (later Act 1 areas, the bosses, Acts 2 and 3, whose styles differ); a player's import and Prepare on the phone; Qualcomm's driver in a long run; memory as PSS (the runs give footprint only); the base game without the update; Turnip or Qualcomm's driver on any other device; phones with less than 11.0 GiB `totalMem`; a run killed by Android and resumed; the touchscreen and remapped controls; the other languages.
-- Mac and iPhone: not built or run from this profile.
+- Only one device and driver, and only the first card game: later chapters, the map, the cabins and the ends are not played.
+- The alias region is the one thing to watch: at 30 fps it reached +3.76 GB of 4.38 GB with 1.26 GB mapped, and at 60 fps at the card table's hand view +4.26 GB with 2.25 GB mapped — 0.12 GB of headroom. Compare the `[mem] alias region mapped up to` lines on later chapters before trusting the 5 GB block on a smaller device; if it overflows, a smaller `mem_alias` or the pool is the place to look.
+- The first press of `A` on `新游戏` did not leave the menu in this run; `继续` (the save the game had just written) did. Whether that is the game's own flow or an input edge the scripted path missed is not settled.
+- 60 fps is verified in the opening and the first card game only; scenes with more going on (the map, later cabins) are unmeasured, and a 120 Hz panel is untested (display mode would offer 120).
+- Sound is unverified by ear, and the touch screen is untested.
 
-On the release list from 0.2.0 (`peanuts/release-titles.txt`, so in the default APK). <!-- PEANUTS: on the 0.2.0 release list -->
+## Found on this game
+
+- Nothing new: the split read the loose serialized files with the Unity 2019.4 layouts `unityfs.py` already carries ([Unity ComputeShader objects](../../../docs/reference/shaders.md#unity-computeshader-objects), the `COMPUTE_2019_4` and `Shader` forms), the [size-class alignment cut](../../../docs/reference/memory.md#size-class-alignment-doubles-unitys-regions) and the node area's [function-matched cut](../../../docs/reference/memory.md#the-sdks-address-region-node-area) applied by function match, and the host needed no change of its own.

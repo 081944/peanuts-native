@@ -9,8 +9,13 @@
 #include <limits.h>
 #include "hle.h"
 
+#ifdef __ANDROID__
+__attribute__((visibility("default"))) module_t *g_mod;
+__attribute__((visibility("default"))) int g_nmod;
+#else
 module_t *g_mod;
 int g_nmod;
+#endif
 int dm_mods_ready;   // PEANUTS: set once every module is mapped and relocated (hle_fpslock.c lock_found)
 // Stable module addresses live in g_mod; lookup order follows activation, including unload/reload.
 static module_t **g_loaded; static int g_nloaded, g_mod_capacity;
@@ -1019,6 +1024,63 @@ static void xmod_apply_all(const char **mdir, int ptrs) {
 }
 // PEANUTS end
 
+#if defined(__ANDROID__) && defined(DM_RUNTIME_PROFILE)
+#include <dlfcn.h>
+#include <jni.h>
+static int (*g_pn_rt_fs_redirect)(const char *, char *, size_t);
+static int (*g_pn_rt_costume_count)(void);
+static const char *(*g_pn_rt_costume_name)(int);
+static int (*g_pn_rt_costume_current)(void);
+static int (*g_pn_rt_costume_select)(int);
+static jint (*g_pn_rt_re6_state)(JNIEnv *, jclass);
+static jint (*g_pn_rt_re6_status)(JNIEnv *, jclass);
+static jboolean (*g_pn_rt_re6_request)(JNIEnv *, jclass, jint);
+
+int dm_game_fs_redirect(const char *rest, char *out, size_t n) {
+    return g_pn_rt_fs_redirect ? g_pn_rt_fs_redirect(rest, out, n) : 0;
+}
+__attribute__((visibility("default"))) int nxhost_costume_count(void) {
+    return g_pn_rt_costume_count ? g_pn_rt_costume_count() : 0;
+}
+__attribute__((visibility("default"))) const char *nxhost_costume_name(int index) {
+    return g_pn_rt_costume_name ? g_pn_rt_costume_name(index) : "";
+}
+__attribute__((visibility("default"))) int nxhost_costume_current(void) {
+    return g_pn_rt_costume_current ? g_pn_rt_costume_current() : 0;
+}
+__attribute__((visibility("default"))) int nxhost_costume_select(int index) {
+    return g_pn_rt_costume_select ? g_pn_rt_costume_select(index) : -1;
+}
+__attribute__((visibility("default"))) JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_backendState(JNIEnv *env, jclass cls) {
+    return g_pn_rt_re6_state ? g_pn_rt_re6_state(env, cls) : 2;
+}
+__attribute__((visibility("default"))) JNIEXPORT jint JNICALL Java_dev_peanuts_re6_AdaCostumes_costumeStatus(JNIEnv *env, jclass cls) {
+    return g_pn_rt_re6_status ? g_pn_rt_re6_status(env, cls) : -1;
+}
+__attribute__((visibility("default"))) JNIEXPORT jboolean JNICALL Java_dev_peanuts_re6_AdaCostumes_requestCostume(JNIEnv *env, jclass cls, jint costume) {
+    return g_pn_rt_re6_request ? g_pn_rt_re6_request(env, cls, costume) : JNI_FALSE;
+}
+
+static void pn_rt_load(void) {
+    if (!DM_GAME_ID || !DM_GAME_ID[0]) return;
+    char so[64];
+    snprintf(so, sizeof so, "libpn_rt_%s.so", DM_GAME_ID);
+    void *h = dlopen(so, RTLD_NOW | RTLD_LOCAL);
+    if (!h) return;
+    g_pn_rt_fs_redirect = (int (*)(const char *, char *, size_t))dlsym(h, "dm_game_fs_redirect");
+    g_pn_rt_costume_count = (int (*)(void))dlsym(h, "nxhost_costume_count");
+    g_pn_rt_costume_name = (const char *(*)(int))dlsym(h, "nxhost_costume_name");
+    g_pn_rt_costume_current = (int (*)(void))dlsym(h, "nxhost_costume_current");
+    g_pn_rt_costume_select = (int (*)(int))dlsym(h, "nxhost_costume_select");
+    g_pn_rt_re6_state = (jint (*)(JNIEnv *, jclass))dlsym(h, "Java_dev_peanuts_re6_AdaCostumes_backendState");
+    g_pn_rt_re6_status = (jint (*)(JNIEnv *, jclass))dlsym(h, "Java_dev_peanuts_re6_AdaCostumes_costumeStatus");
+    g_pn_rt_re6_request = (jboolean (*)(JNIEnv *, jclass, jint))dlsym(h, "Java_dev_peanuts_re6_AdaCostumes_requestCostume");
+    void (*loaded)(void) = (void (*)(void))dlsym(h, "dm_game_loaded");
+    if (loaded) loaded();
+    LOG("generic runtime: loaded %s", so);
+}
+#endif
+
 static char g_module_dir[1024];   // the folder the modules were loaded from (dm_module_dir)
 const char *dm_module_dir(void) { return g_module_dir; }
 static char g_main_dir[1024];   // the folder main was loaded from: the pack's, or its variant's (DM_PATCH_VARIANT)
@@ -1078,7 +1140,11 @@ void load_modules(const char *dir, const char **names, int n) {
 #if defined(__ANDROID__)
     // All imports and data pointers are relocated; no guest code has run.
     // Game-owned runtimes must validate builds/bytes and restore executable permissions.
+#if defined(DM_RUNTIME_PROFILE)
+    pn_rt_load();
+#else
     { extern void dm_game_loaded(void) __attribute__((weak)); if (dm_game_loaded) dm_game_loaded(); }
+#endif
 #endif
     preload_nros(dir, nros);   // mapped now, relocated when the game loads them (hle_ro.c)
     { void hlecount_seal(void); hlecount_seal(); }   // DM_HLECOUNT: relocation done, seal the counting stub pages as read-only executable

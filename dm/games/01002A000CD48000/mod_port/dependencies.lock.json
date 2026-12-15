@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "model_editor": {
+    "repository": "https://github.com/Dimcirui/RE6-Model-Editor",
+    "commit": "7d8add95b7cd583be1c88280b91552b4302ecc25",
+    "license": "GPL-3.0-or-later",
+    "scope": "Unmodified Python package initializers and mod211, tex, vertex core modules only",
+    "files": {
+      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "NOTICE.md": "93f315b88e9e0886e67c85a39878f049060a21598f7bf62058c7f8b2cdd14ec0",
+      "re6_model_editor/__init__.py": "6b9fc155450cdb89701f7e4c97b437ce924eae8678d727d67b9e4f31f42586e0",
+      "re6_model_editor/core/__init__.py": "15e42f875c64daed8d5c3323bf6b643b31f92ad9feb13a44fa41276f18de4f28",
+      "re6_model_editor/core/mod211.py": "a77beb42f18aae203ffdbc67f84dc50f3bfb45c292f4134dea1d9d71702e64e3",
+      "re6_model_editor/core/tex.py": "156dd0b019092a7f3cca5a62b308261d44469f43651781e5ddec2fc8122797fc",
+      "re6_model_editor/core/vertex.py": "d0fc7f73e92fcaab23b9050eb73bd1e8db0f2d8b6b27f93f0522f0fb71495fe6",
+      "LICENSES/MIT-albam.txt": "1abe330b5a3b6b3a91734be90321aaa1322bf13027b188266e37e221842ce057",
+      "LICENSES/MIT-RE6-ARC-Tool.txt": "4d4510af9c5722707972b992d413ddccce12aff7787d818266bb594ffde2c03c"
+    }
+  },
+  "directxtex": {
+    "repository": "https://github.com/microsoft/DirectXTex",
+    "tag": "may2026",
+    "commit": "4feb3e11a020f35b796fc769a74216a555d4f5ef",
+    "license": "MIT",
+    "source_url": "https://codeload.github.com/microsoft/DirectXTex/zip/4feb3e11a020f35b796fc769a74216a555d4f5ef",
+    "source_sha256": "95f4c7dd949cfdc2d3228594254b9d2c2812847319d6c33e9844c07487dfdde1",
+    "accepted_reference_exe_sha256": "dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06"
+  },
+  "python": {"numpy": "2.4.3", "Pillow": "12.0.0"}
+}

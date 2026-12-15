@@ -702,10 +702,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Game resolution: the game's own setting, else the main screen's: the window size the host gives the game (window_fn), or the graphics scale and operation
         // mode that give that size (graphics_scale rows), as its profile says (Profile.resolutionEnv); nothing for a game with neither
         Profile prof = Profile.of(id);
+        { String gp = getIntent().getStringExtra("game"); GameDefaults.seed(this, id, gp != null ? new File(gp) : null); }
         ScreenMode.env(this, id, env);   // PEANUTS: Console mode (DM_OPMODE) for a game whose Resolution does not set it
         ResScale.env(this, id, env);   // PEANUTS: Resolution scale (DM_RES_SCALE) when it is not 1x
         dev.peanuts.Companion.env(this, id, env);   // PEANUTS: companions off (PN_COMPANION=off) when the title's Second screen is Off
+        { String subSpec = GameDefaults.subscreen(id); if (SubScreenDisplay.parseSize(subSpec) != null) env.add("DM_VK_SUBSCREEN=" + subSpec); }
         { String subSpec = AutoLaunch.subscreen(this); if (SubScreenDisplay.parseSize(subSpec) != null) env.add("DM_VK_SUBSCREEN=" + subSpec); }   // PEANUTS: live Vulkan sub-screen output
+        env.addAll(GameDefaults.extraEnv(id));
         env.addAll(AutoLaunch.extraEnv(this));   // PEANUTS: optional per-game host tuning env from peanuts-auto.json
         dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // PEANUTS: amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
         dev.peanuts.shaders.HostWatch.env(this, id, env);   // PEANUTS: Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process
