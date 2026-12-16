@@ -1,0 +1,36 @@
+# Game profile of Yomawari 3 (base game v0; the Korean release, Nippon Ichi Software). Its engine is Nippon Ichi's own (Nmpl::Gra) on NVN, linked into main, with
+# NintendoWare next to it in sdk. The files were surveyed with dm/games/profile_guess.py; every key is marked measured or guessed. README.md beside this file.
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	01007730185E4000
+program_id	01007730185E4000
+
+# ---- App ----
+name	Yomawari 3
+ipa	Yomawari3.ipa
+app_category	public.app-category.adventure-games
+
+# ---- Versions ----
+# The display version was not read (the import keeps no control data)
+build	v0	?	main=c2ebadde906a01c9152bcf20b5c2420a	sdk=2bf3519216f5b9d3e8ce26863c2e98b6
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+# load order as on Horizon: main, sdk (the game has no subsdk)
+modules	main sdk
+romfs_marker	Data/Language.txt
+
+# ---- Shader split (shader_split.py) ----
+shader_groups	/=romfs
+shader_note	Yomawari 3 shaders
+
+# ---- Memory ----
+# guess (profile_guess.py's rule): main imports nn::os::SetMemoryHeapSize, so it sets a heap of at most the pool − 64 MB; the NPDM declares no system resource,
+# so there is no virtual address memory. A 4 GB reserve: 256 MB in front, the alias region, the stack region and the heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
