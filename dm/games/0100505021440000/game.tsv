@@ -1,0 +1,28 @@
+# DRAGON QUEST VII Reimagined, Asia, 1.2.0 (v131072).
+# Uses the Unreal Engine 4.27 layout of the 0100A9D01C446000 release. The regional main has its own build ID.
+
+title_id	0100505021440000
+program_id	0100505021440000
+name	DRAGON QUEST VII Reimagined (Asia)
+ipa	DragonQuestViiReimaginedAsia.ipa
+app_category	public.app-category.games
+
+build	v131072	1.2.0	main=2af81ff85004a975d22f43414e582aac	subsdk0=92ef43cb1f9917ab206ac5c9e36240bc	sdk=145dde94fb574acc9e09780a11995bd3	rtld=0d78248ea0c2fa98a1093cc32af72c25
+package	v131072
+shader_versions	v131072
+
+modules	main subsdk0 sdk
+romfs_marker	DOLL/Content/Paks/pakchunk0-Switch.ucas
+zip_store	.pak:.ttf:.ucas:.usm:.utoc:.metallib
+
+fps_target	60
+ue_texture_pool	1000
+mem_reserve	0xF0000000
+mem_alias	0xC8000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x5000000
+pad_layout	full
+
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	DRAGON QUEST VII Reimagined (Asia) shaders
