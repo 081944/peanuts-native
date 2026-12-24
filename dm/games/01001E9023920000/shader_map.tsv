@@ -1,4 +1,4 @@
-# kind: evidence  01001E9023920000 shaders (provisional profile) (GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
+# kind: evidence  Trails in the Sky 1st Chapter shaders (GLSLC in RomFS + main) → control section + code area keys (dm/gfx/tools/shader_split.py)
 # column 5 records where each key first appears; no PC shader pairing supplied
 package	index	stage	dm_ctl_sha16	source
 vs_asset.bin	0	vertex	3df4c69bd300ae7e	/asset/nx/shader/basic#3f0668ce.nvn#GLSLC@0x0
