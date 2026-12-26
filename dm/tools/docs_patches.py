@@ -130,6 +130,10 @@ HOST_BINDING = [
      'checked': 'main e7d2cd194bd65809 (1.03), verified at 30 fps and 60 fps on AYN Odin 2',
      'why': "Visual Concepts engine display object present-interval field set by VCScreen_SetFrameLock",
      'blocked': 'one Visual Concepts title and build on hand'}),
+    ('fps_lock', 'UE3', '', {'what': "Unreal Engine 3's UGameEngine::MaxSmoothedFrameRate behind GEngine at a fixed address (Shadows of the Damned: Hella Remastered)", 'now': 'build', 'goal': 'engine', 'purpose': 'frame rate',
+     'checked': 'main 5b863a6efce084b0 (1.0.1), verified at 60 fps on AYN Thor',
+     'why': "Unreal Engine 3's UGameEngine::GetMaxTickRate reads MaxSmoothedFrameRate from *(GEngine + 0x694), findable by function fingerprint in UE3 titles",
+     'blocked': 'one Unreal Engine 3 title and build on hand'}),
     # PEANUTS end
 ]
 # NieR:Automata 1.0.3's frame interval (fps_lock interval rows) and dynamic-resolution floor (drs_floor rows), formerly hle_fpslock.c k_nier_dr: one entry, as before

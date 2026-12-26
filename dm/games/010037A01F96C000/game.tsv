@@ -36,5 +36,10 @@ shader_groups	/fishgame/=fishgame
 shader_note	Shadows of the Damned: Hella Remastered shaders (VFS3 UE3 Zstd GLSLC)
 
 # ---- Frame rate ----
+# Coalesced_*.bin sets MaxSmoothedFrameRate=32 (read by UGameEngine::GetMaxTickRate at main+0xa0be88 from *(GEngine+0x694), GEngine at main+0x3a89d40).
+# UpdateTimeAndHandleMaxTickRate (main+0x1126e8) computes real DeltaTime from GetSystemTick, so raising MaxSmoothedFrameRate keeps 1x game speed.
+fps_target	60
 present_interval	display
 fps_limit	60
+fps_modes	30,40,45,60
+fps_lock	5b863a6efce084b099e9f6f7e27fe3e5	fps_f32	0x3a89d40/0x694	1	0	UE3 MaxSmoothedFrameRate
