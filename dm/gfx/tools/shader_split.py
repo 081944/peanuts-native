@@ -674,6 +674,46 @@ def vfs3_members(f, label):
         yield name, data
 
 
+def vfs3_uncompressed_members(f, label):
+    """PEANUTS: VFS3 v16 archive without chunk/dictionary tables (Shadows of the Damned: Hella Remastered, fishgame/data.vfs):
+    header {b'VFS3', u32 version=16, u32 nd}, nd*28 directory records, u32 nf, nf*40 file records (<QQQIIIhh>),
+    <3Q> (chunks=0, dicts=0, names_off), 16-byte aligned payload base, UTF-16LE NUL-terminated file and directory names at names_off.
+    Yields (name, data) for UE3 shader/package members (.bin, .xxx, .upk, skipping Coalesced_*)."""
+    import io
+    size = f.seek(0, 2); f.seek(0)
+    hdr = f.read(12)
+    if len(hdr) != 12 or hdr[:8] != b'VFS3\x10\0\0\0': red(f'{label}: unsupported VFS3 header')
+    nd = struct.unpack_from('<I', hdr, 8)[0]
+    f.seek(12 + 28 * nd)
+    nf_b = f.read(4)
+    if len(nf_b) != 4: red(f'{label}: truncated VFS3 file count')
+    nf = struct.unpack('<I', nf_b)[0]
+    records = f.read(40 * nf)
+    if len(records) != 40 * nf: red(f'{label}: truncated VFS3 file records')
+    chunks, dictionaries, names = struct.unpack('<3Q', f.read(24))
+    base = (f.tell() + 15) & ~15
+    if chunks != 0 or dictionaries != 0 or not base <= names <= size:
+        red(f'{label}: unsupported VFS3 layout (chunks={chunks:#x}, dicts={dictionaries:#x}, names={names:#x})')
+    f.seek(names); sio = io.BytesIO(f.read(size - names))
+    fc = struct.unpack('<I', sio.read(4))[0]
+    if fc != nf: red(f'{label}: VFS3 UTF-16 file name count mismatch ({fc} != {nf})')
+    fnames = []
+    for _ in range(nf):
+        buf = bytearray()
+        while True:
+            ch = sio.read(2)
+            if len(ch) < 2 or ch == b'\x00\x00': break
+            buf.extend(ch)
+        fnames.append(buf.decode('utf-16-le'))
+    for off, stored, raw, _, fid, parent, codec, did in struct.iter_unpack('<QQQIIIhh', records):
+        if fid >= nf or stored != raw or base + off + stored > names: continue
+        name = fnames[fid]
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in ('.bin', '.xxx', '.upk') or name.startswith('Coalesced_'): continue
+        f.seek(base + off)
+        yield name, f.read(stored)
+
+
 SNOWDROP_RECORD = rb'[\xc5\xc6]\x00\xcd\xab'
 def snowdrop_wrapped(d, label):
     """Shader cache records can themselves be SDF zstd chunks. Peek at the decoded header of each frame, and finish only frames starting with a cache record, not other assets.
@@ -3120,7 +3160,13 @@ UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3
 def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 8 and (0 < struct.unpack_from('<H', head, 4)[0] < 0x8000 or struct.unpack_from('<I', head, 4)[0] in (0x10000, 0x20000, 0x40000))
 
 def _ue3_block_decode(blk, u):
-    """Decode one UE3 compressed chunk block (zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    """Decode one UE3 compressed chunk block (zstd, zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    if blk[:4] == ZSTD_MAGIC:
+        try:
+            dec = zstd_mod().ZstdDecompressor().decompress(blk, u + 1)
+            if len(dec) == u: return dec
+        except Exception:
+            pass
     if blk[:1] == b'\x78':
         try: return zlib.decompress(blk)
         except zlib.error: pass
@@ -3212,6 +3258,30 @@ def ue3_dnbc_direct(d, label, offsets):
         if not _dnbc_at(d, off, label, out) and d[off:off + 4] == DNBC_MAGIC: _ue3_dnbc_extract(d[off:min(len(d), off + 0x200000)], label, off, out)
     return out
 
+def ue3_zstd_glslc_shaders(d, label):
+    """PEANUTS: UE3 shader caches storing each shader as a Zstd-compressed GLSLCgpuCodeHeader (0x11c bytes) followed by
+    its NVN control section (+0x11c, length at +0x34) and Maxwell code area (+0x11c + u32@+0x3c, length at +0x38)
+    (Shadows of the Damned: Hella Remastered GlobalShaderCache-GLSLC.bin and .xxx packages)."""
+    if ZSTD_MAGIC not in d: return []
+    z = zstd_mod()
+    out, pos = [], 0
+    while (o := d.find(ZSTD_MAGIC, pos)) >= 0:
+        pos = o + 4
+        try: raw = z.ZstdDecompressor().decompress(d[o:o + 0x40000])
+        except Exception: continue
+        if len(raw) < 0x11c + 0x760 or raw[0x11c:0x120] != CTL_MAGIC: continue
+        ctl_len, code_len, code_rel = struct.unpack_from('<3I', raw, 0x34)
+        c = 0x11c; a = c + code_rel
+        if not (0x760 <= ctl_len <= 0x10000 and code_len >= 0x40 and a + code_len <= len(raw)): continue
+        if raw[a:a + 4] not in (GFX_MAGIC, CS_MAGIC): continue
+        ctl, code = raw[c:c + ctl_len], raw[a:a + code_len]
+        st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
+        if not st: continue
+        why = check(label, st, ctl, code)
+        if why: red(f'{label}: Zstd GLSLC shader at {o:#x} ({st}): {why}')
+        out.append((f'{label}#UE3Z@{o:x}', st, ctl, code))
+    return out
+
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
     22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any; BioShock Infinite: LZ4-compressed DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages):
@@ -3221,6 +3291,9 @@ def ue3_shaders(d, label):
     if DNBC_MAGIC in d:
         dnbc = ue3_dnbc_shaders(d, label)
         if dnbc: return dnbc
+    if ZSTD_MAGIC in d:
+        zg = ue3_zstd_glslc_shaders(d, label)
+        if zg: return zg
     out = []
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
