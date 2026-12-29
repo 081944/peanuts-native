@@ -72,7 +72,7 @@ Peanuts Native 0.2.3 includes 197 games. The Companion column shows whether a ga
 | Fire Emblem Engage | `0100A6301214E000` | 2.0.0 | Yes |  |
 | Fire Emblem: Three Houses | `010055D009F78000` | 1.2.0 | Yes |  |
 | GrimGrimoire OnceMore | `0100189018E56000` | 1.0.0 | No | <a href="https://github.com/ydorb-design"><img src="https://img.shields.io/badge/ydorb--design-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ydorb-design"></a> |
-| Hades | `0100535012974000` | 1.0.38233 | No |  |
+| Hades | `0100535012974000` | 1.0.38233 | Yes |  |
 | Hades II | `0100A00019DE0000` | 0.0.126424, 1.0.141667 | Yes |  |
 | Hogwarts Legacy | `0100F7E00C70E000` | 1.0.5 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 | No | <a href="https://github.com/rossmessing"><img src="https://img.shields.io/badge/rossmessing-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="rossmessing"></a> |
@@ -119,7 +119,7 @@ Peanuts Native 0.2.3 includes 197 games. The Companion column shows whether a ga
 | New Pokémon Snap | `0100F4300BF2C000` | v0 | No | <a href="https://github.com/ssv0225"><img src="https://img.shields.io/badge/ssv0225-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ssv0225"></a> |
 | NieR:Automata The End of YoRHa Edition (Asian release) | `0100B8E016F76000` | 1.0.3 | No |  |
 | No More Heroes 3 | `01007C600EB42000` | 1.1.1 | No |  |
-| OCTOPATH TRAVELER | `010057D006492000` | 1.0.5 | No | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
+| OCTOPATH TRAVELER | `010057D006492000` | 1.0.5 | Yes | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 | Yes |  |
 | OCTOPATH TRAVELER II | `0100A3501946E000` | 1.1.1 | No | <a href="https://github.com/zelkibuilds"><img src="https://img.shields.io/badge/zelkibuilds-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="zelkibuilds"></a> |
 | Ōkami HD | `0100276009872000` | 1.0.0 | No | <a href="https://github.com/darth0n3"><img src="https://img.shields.io/badge/darth0n3-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="darth0n3"></a> |
@@ -158,7 +158,7 @@ Peanuts Native 0.2.3 includes 197 games. The Companion column shows whether a ga
 | Red Dead Redemption | `01007820196A6000` | 1.0.7 | No |  |
 | Resident Evil 4 | `010099A00BC1E000` | 131072 | Yes |  |
 | Resident Evil 6 | `01002A000CD48000` | 2.0.0 | No | <a href="https://github.com/aldotms89"><img src="https://img.shields.io/badge/aldotms89-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="aldotms89"></a> |
-| Rhythm Heaven Groove | `0100D9F01D474000` | 1.0.0 | No | <a href="https://github.com/Coolaaron88"><img src="https://img.shields.io/badge/Coolaaron88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Coolaaron88"></a> |
+| Rhythm Heaven Groove | `0100D9F01D474000` | 1.0.0 | Yes | <a href="https://github.com/Coolaaron88"><img src="https://img.shields.io/badge/Coolaaron88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Coolaaron88"></a> |
 | Sea of Stars | `01008C0016544000` | 1.0.45861, 2.0.59001, 3.0.60151 | Yes | <a href="https://github.com/Alliance-Sky"><img src="https://img.shields.io/badge/Alliance--Sky-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="Alliance-Sky"></a> |
 | SHIN MEGAMI TENSEI V: Vengeance | `010069C01AB82000` | 1.0.3 | No |  |
 | SONIC X SHADOW GENERATIONS | `01005EA01C0FC000` | 1.1.0 | No |  |

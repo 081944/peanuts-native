@@ -100,7 +100,7 @@
 01001BB01E8E2000	FANTASIAN Neo Dimension		no	0.1.9	tapionallanaire
 01004BC0166CC000	CRISIS CORE –FINAL FANTASY VII– REUNION		no	0.1.9	tapionallanaire
 0100ACD0163D0000	Batman: Arkham Knight		no	0.1.9	tapionallanaire
-010057D006492000	OCTOPATH TRAVELER		no	0.1.9	Alliance-Sky
+010057D006492000	OCTOPATH TRAVELER		yes	0.1.9	Alliance-Sky
 0100E95004038000	Xenoblade Chronicles 2		no	0.1.10	tapionallanaire
 010074F013262000	Xenoblade Chronicles 3		yes	0.1.10	tapionallanaire
 01002E7016C46000	Cult of the Lamb		yes	0.1.10	bryan-era24
@@ -139,7 +139,7 @@
 010021C000B6A000	The Binding of Isaac: Afterbirth+		yes	0.1.10
 0100713016CCC000	AI: THE SOMNIUM FILES - nirvanA Initiative		no	0.1.10
 01006C300E9F0000	DRAGON QUEST XI S		yes	0.1.10
-0100535012974000	Hades		no	0.1.10
+0100535012974000	Hades		yes	0.1.10
 010012101468C000	Metroid Prime Remastered		yes	0.1.10	raptaml
 0100189018E56000	GrimGrimoire OnceMore		no	0.1.10	ydorb-design
 010060A00B53C000	Broforce		no	0.1.10	rossmessing
@@ -201,7 +201,7 @@
 010061D00DB74000	Ori and the Blind Forest: Definitive Edition		no	0.2.0	ltkien0105
 010062B01525C000	Persona 4 Golden		yes	0.2.0	Alliance-Sky
 010067300059A000	Mario + Rabbids Kingdom Battle		no	0.2.0	jhuerta27
-0100D9F01D474000	Rhythm Heaven Groove		no	0.2.0	Coolaaron88
+0100D9F01D474000	Rhythm Heaven Groove		yes	0.2.0	Coolaaron88
 0100C1F0051B6000	Donkey Kong Country: Tropical Freeze		yes	0.2.0	Filip722
 0100B99019412000	Mario vs. Donkey Kong		no	0.2.0	Filip722,Kyss007
 0100B04011742000	Monster Hunter Rise		no	0.2.0	bombastompa,stiben7
