@@ -64,12 +64,15 @@ final class GpuDriver {
         return out;
     }
 
-    /** The picked driver, null = the system's (also when the picked one was removed) */
+    /** The picked driver, null = the system's (falls back to the bundled driver when a saved custom driver is missing) */
     static Info selected(Context c) {
         String s = Prefs.of(c).contains("gpu_driver") ? Prefs.of(c).getString("gpu_driver", "") : BundledDriver.defaultDirectory();
-        if (s == null) return null;
-        if (s.isEmpty()) return null;
-        for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
+        if (s == null || s.isEmpty()) return null;
+        List<Info> list = installed(c);
+        for (Info i : list) if (i.dir.getName().equals(s)) return i;
+        String def = BundledDriver.defaultDirectory();
+        if (def != null && !def.isEmpty() && !def.equals(s))
+            for (Info i : list) if (i.dir.getName().equals(def)) return i;
         return null;
     }
 
@@ -87,7 +90,7 @@ final class GpuDriver {
     }
 
     /** The driver a game starts with: its own pick, else the recommended one for this phone (Prefs.recommendedDriver: only one installed here), else the default; null = the
-     *  system's (also when the picked one was removed) */
+     *  system's (falls back to selected(c) / bundled driver when a per-game custom driver is missing) */
     static Info selected(Context c, String titleId) {
         String s = choice(c, titleId);
         if (s == null && (Prefs.of(c).contains("gpu_driver") || BundledDriver.defaultDirectory() != null)) return selected(c);
@@ -95,7 +98,7 @@ final class GpuDriver {
         if (s == null) return selected(c);
         if (s.equals(SYSTEM)) return null;
         for (Info i : installed(c)) if (i.dir.getName().equals(s)) return i;
-        return null;
+        return selected(c);
     }
 
     /** The host's switch for a run of a game (before env.txt, whose lines win) and a line for the log */
