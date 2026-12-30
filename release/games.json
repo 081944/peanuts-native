@@ -4330,7 +4330,7 @@
       ],
       "readme_update": "1.05",
       "package": "v262144",
-      "companion": false,
+      "companion": true,
       "since": "0.1.6",
       "contributors": [],
       "aka": [],
