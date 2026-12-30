@@ -14,6 +14,7 @@
 #   Unreal Engine 3's GMalloc setup in main (the allocator's inlined constructor, 37 GB of pools) → b to its static guard's release, the host's allocator in the object (ue3_gmalloc_sites;
 #     exactly one proven setup, or no change; a profile's `rule ue3_gmalloc` row makes a main where none is cut a [RED] line)
 #   the completer of Trinity's per-frame rendezvous: dmb ish between its flag store and its load of the state word (trinity_completer_sites; exactly one such function in a module, or no change)
+#   CAS unlock followed by a dead spill reload and a plain ldr of a waiter count (PhyreEngine's PMutex::Unlock): dead reload → dmb ish (unlock_waiter_barrier_sites; ARMv8/v9 StoreLoad ordering)
 #   spin wait loops     → a copy whose back-edges pass a spin gate (the host yields there; a busy poll costs nothing on the Switch, see "Spin waits")
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
 #   Function-matched cuts (MATCH_CUTS of the selected game's patches.py): unknown builds only, unique complete-function and direct-callee fingerprints, then original-byte assertions
@@ -1287,6 +1288,48 @@ if len(trinity) > 1: print(f'[RED] {NAME}: {len(trinity)} functions have the sha
 elif trinity:
     trinity_completer_barrier(IMG, trinity[0])
     stat('trinity_completer')
+def unlock_waiter_barrier_sites(img, ranges):
+    """PEANUTS: offsets of the dead spill-reload word (clrex + 8) in CAS-based mutex unlocks that check a waiter count with a plain ldr after stlxr (PhyreEngine's inlined unlock:
+      ldaxr/cmp/b.ne clrex/stlxr/cbnz/b +4; clrex; str/stur xS,[xB,#off1]; ldr/ldur xR,[xB,#off1]; ldr/ldur xR,[xB2,#off2]; ...; ldr wT,[...]; cmp wT,#1; b.lt ...
+    On ARMv8/v9 out-of-order cores, a plain ldr after stlxr has no StoreLoad ordering and can read waiters == 0 before the unlock store drains, skipping SignalLightEvent and leaving a
+    contending worker parked forever in WaitForAddress (docs/reference/threads.md). Replacing the provably-dead reload at clrex+8 (immediately overwritten by clrex+12 with base != xR)
+    with dmb ish orders the unlock store before the waiter load without changing code size or registers."""
+    def x_str(w):
+        if w & 0xFFC00000 == 0xF9000000: return ('u', w & 31, w >> 5 & 31, w >> 10 & 0xFFF)
+        if w & 0xFFE00C00 == 0xF8000000: return ('s', w & 31, w >> 5 & 31, w >> 12 & 0x1FF)
+        return None
+    def x_ldr(w):
+        if w & 0xFFC00000 == 0xF9400000: return ('u', w & 31, w >> 5 & 31, w >> 10 & 0xFFF)
+        if w & 0xFFE00C00 == 0xF8400000: return ('s', w & 31, w >> 5 & 31, w >> 12 & 0x1FF)
+        return None
+    def w_ldr(w):
+        if w & 0xFFC00000 == 0xB9400000 or w & 0xFFE00C00 == 0xB8400000: return (w & 31, w >> 5 & 31)
+        return None
+    out, needle = [], struct.pack('<I', 0xD5033F5F)   # clrex
+    for s, e in ranges:
+        o = img.find(needle, s, e)
+        while o >= 0:
+            if o % 4 == 0 and o + 28 <= e:
+                n = min(10, (e - (o + 4)) // 4)
+                ws = struct.unpack_from(f'<{n}I', img, o + 4)
+                s1, l2, l3 = x_str(ws[0]), x_ldr(ws[1]), x_ldr(ws[2])
+                if s1 and l2 and l3 and (s1[0], s1[2], s1[3]) == (l2[0], l2[2], l2[3]) and l2[1] == l3[1] and l3[2] != l2[1]:
+                    ok = False
+                    for k in range(3, min(8, n)):
+                        if ws[k] == 0xD5033BBF: break   # already fenced with dmb ish
+                        wl = w_ldr(ws[k])
+                        if wl is not None:
+                            for j in range(k + 1, min(k + 3, n)):
+                                if ws[j] & 0xFFFFFC1F == 0x7100041F and (ws[j] >> 5 & 31) == wl[0]:   # cmp wT, #1
+                                    if any(ws[m] & 0xFF00001F == 0x5400000B for m in range(j + 1, min(j + 4, n))):   # b.lt
+                                        ok = True; break
+                        if ok: break
+                    if ok: out.append(o + 8)
+            o = img.find(needle, o + 4, e)
+    return out
+for o in unlock_waiter_barrier_sites(IMG, CODE_RANGES):
+    struct.pack_into('<I', IMG, o, 0xD5033BBF)   # dead spill reload → dmb ish
+    stat('unlock_waiter_barrier')
 md_lite = Cs(CS_ARCH_ARM64, CS_MODE_ARM)   # no details: the x18 scan reads only the operand text
 R18 = re.compile(r'\b[xw]18\b')
 # PEANUTS(upstream-candidate) begin: x18_words decodes only the words that can name x18. A general register is a 5-bit field at bits 0, 5, 10 or 16 of the
@@ -1425,7 +1468,7 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
     256 instructions was set further back, and its writer chain is followed to the function's start (table_base far), every target an instruction of the function: ASTRAL CHAIN main+0x6db498
     and +0x6db70c load bases set 441 and 549 instructions before, x24 in the function's first block and x3 after it, which the loop around their dispatches keeps. A function-wide search
     for the one adrp + add pair that fits (table_cands, as jump_adr_offsets does) finds two for x3 there, the other a table of its own further on. Returns all targets, or None if not recognized"""
-    ctx = insl[max(0, j - 16):j]
+    ctx = insl[max(0, j - (32 if far_base else 16)):j]   # Resident Evil 6 main+0x7a352c: its bounds check is 22 instructions before br x18, past the 16-instruction window (the far_base fallback takes 32)
     add = next((p for p in reversed(ctx) if p.mnemonic == 'add' and re.fullmatch(r'x18, x\d+, x\d+', p.op_str)), None)
     if not add: return None
     _, t, rb = add.op_str.split(', ')   # t = the loaded entry, rb = the table base
@@ -1443,8 +1486,14 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
         m = re.fullmatch(r'([wx]\d+), ([wx]\d+), #(0x[0-9a-f]+|\d+)', p.op_str) if p.mnemonic == 'and' else None
         if m and wname(m.group(1)) in idx and masked is None: masked = (wname(m.group(2)), int(m.group(3), 0), i); continue
         # A 64-bit check of the index bounds it as well (OCTOPATH TRAVELER 1.0.5 main+0x1676f30: cmp x22,#0x10; ...; b.hi; adrp x18 + add x18; mov x0,x18; ldrsw x18,[x0,x22,lsl #2];
-        # add x18,x18,x0, the base copied, so only far_base reads it); taken only in the last attempt, so sites that rewrote before come out the same
-        m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+)' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+)', p.op_str) if p.mnemonic == 'cmp' else None
+        # add x18,x18,x0, the base copied, so only far_base reads it); taken only in the last attempt, so sites that rewrote before come out the same.
+        # A conditional compare (World of Final Fantasy Maxima main+0x460768: cmp w18,#0; ccmp w13,#0xd,#2,ne; b.hi) bounds the index when its condition holds (forcing b.hi when not).
+        if p.mnemonic == 'cmp':
+            m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+)' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+)', p.op_str)
+        elif p.mnemonic == 'ccmp':
+            m = re.fullmatch(r'([wx]\d+), #(0x[0-9a-f]+|\d+), #(?:0x[0-9a-f]+|\d+), \w+' if far_base else r'(w\d+), #(0x[0-9a-f]+|\d+), #(?:0x[0-9a-f]+|\d+), \w+', p.op_str)
+        else:
+            m = None
         if not m: continue
         if wname(m.group(1)) in idx: cmp = p; break
         if masked:   # the checked register must be "the same source & the same mask", with the source unchanged up to the index's and
@@ -1459,7 +1508,7 @@ def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
             if cmp: break
     if not cmp and copy_first: cmp = check_before_copy(insl, ctx, ld, idx, rb)   # PEANUTS(upstream-candidate): pass table base register rb
     if not cmp: return None
-    n = int(cmp.op_str.split('#')[1], 0) + 1
+    n = int(cmp.op_str.split('#')[1].split(',')[0], 0) + 1
     k = insl.index(ld); lo = page = None
     for p in reversed(insl[max(0, k - 256):k]):   # the writer chain of the table base
         _, w = p.regs_access()

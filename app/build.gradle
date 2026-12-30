@@ -39,6 +39,14 @@ if (nxVersionCode == null) {
     }
 }
 def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
+// Local project identity, excluded from Git; explicit environment signing takes precedence as a set.
+def localSignFile = file('../.local/signing/release.json')
+if (nxRelease && !(signStore || signAlias || signPass) && localSignFile.isFile()) {
+    def localSign = new groovy.json.JsonSlurper().parse(localSignFile)
+    signStore = new File(localSignFile.parentFile, localSign.store_file as String).absolutePath
+    signAlias = localSign.key_alias
+    signPass = localSign.store_password
+}
 if (nxRelease && !(signStore && signAlias && signPass && new File(signStore).isFile()))
     throw new GradleException('nxRelease needs the release key: NX_SIGN_STORE (an existing keystore), NX_SIGN_ALIAS and NX_SIGN_PASS')
 // Android 12 support (upstream v0.3.41's -PnxMinSdk switch, groundwork there): the APK's minSdk is 31 (Android 12/12L) by default here, where
@@ -479,11 +487,15 @@ def lockOf = { String key -> def f = new File(repo, 'packer/dmsh_chain.lock'); f
 android {
     namespace 'dev.peanuts.app'
     compileSdk 36
-    ndkVersion '28.2.13676358'
+    ndkVersion providers.gradleProperty('nxNdkVersion').getOrElse('28.2.13676358')
 
     defaultConfig {
         applicationId nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // nxAppId
-        resValue 'string', 'app_name', nxApp ? nxLabel : 'Peanuts Native test'
+        manifestPlaceholders = [nxIcon: '@mipmap/ic_launcher', nxIconRound: '@mipmap/ic_launcher_round']   // PEANUTS: a per-game APK replaces these (peanuts-games.gradle)
+        // PEANUTS: a label is an Android resource string, so escape it: aapt2 reads ' as an escape introducer and rejects "Luigi's Mansion 3"
+        def nxLabelRes = (nxApp ? nxLabel : 'Peanuts Native test')
+                .replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"')
+        resValue 'string', 'app_name', nxLabelRes
         minSdk nxMinSdk   // 31 (see nxMinSdk above)
         targetSdk 35
         versionCode nxVersionCode
@@ -618,7 +630,8 @@ def nxFont = tasks.register('nxExtFont') {
     doLast {
         def out = nxFontOut.get().file('nintendo_ext.ttf').asFile
         out.parentFile.mkdirs()
-        def cmd = ['python3', tool.path, out.path, letters]
+        def py = System.getenv('NX_PYTHON3') ?: 'python3'
+        def cmd = [py, tool.path, out.path, letters]
         def p
         try { p = new ProcessBuilder(cmd).redirectErrorStream(true).start() } catch (IOException e) { p = null; logger.warn("[RED] nintendo_ext.ttf not made (python3: $e.message): button icons in game text will be drawn as '?'") }
         if (p != null) {
@@ -845,7 +858,8 @@ def modKitsAssets = layout.buildDirectory.dir('generated/nxmodkits/assets')
 def modKits = tasks.register('nxModKitsAssets') {
     def script = new File(repo, 'scripts/kits.py')
     def out = modKitsAssets.get().dir('kits/mods').asFile
-    def cmd = ['python3', script.path, 'mods', 'build', out.path] + (nxKits == 'remote' ? ['--list-only'] : []) + nxGames.collectMany { ['--only', it] }
+    def py = System.getenv('NX_PYTHON3') ?: 'python3'
+    def cmd = [py, script.path, 'mods', 'build', out.path] + (nxKits == 'remote' ? ['--list-only'] : []) + nxGames.collectMany { ['--only', it] }
     inputs.files(script, new File(repo, 'kits/mods'), new File(repo, 'kits/catalog'), new File(repo, 'app/src/main/java/dev/peanuts/mods/ModPort.java'))   // the catalogue's entries are rows of the list
     inputs.files(nxGames.collect { new File(repo, "games/$it/mod_ports") })
     inputs.property('games', nxGames)
@@ -896,8 +910,9 @@ if (nxGenericHost) {
         inputs.files(releaseSeeds.values().findAll { it.isFile() })
         outputs.dir(genDir)
         doLast {
+            def py = System.getenv('NX_PYTHON3') ?: 'python3'
             def run = { List<String> args ->
-                def pb = new ProcessBuilder(['python3', script.path] + args).directory(repo).redirectErrorStream(true)
+                def pb = new ProcessBuilder([py, script.path] + args).directory(repo).redirectErrorStream(true)
                 pb.environment().put('PYTHONDONTWRITEBYTECODE', '1')   // no games/__pycache__ from its import of game.py: release-kits.sh wants games as committed, ignored files too
                 def p = pb.start()
                 def text = p.inputStream.text
@@ -1049,3 +1064,7 @@ if (nxGenericHost) {
         tasks.named('preBuild') { dependsOn kits }
     }
 }
+
+// PEANUTS per-game APK: -PnxAutoGame=<title ID> adds android/games/<title ID>/assets and res/ (peanuts-auto.json, companion, icon)
+apply from: file('peanuts-games.gradle')
+apply from: file('bundled-driver.gradle')

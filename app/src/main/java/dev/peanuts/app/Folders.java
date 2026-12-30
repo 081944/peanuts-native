@@ -16,8 +16,8 @@ import java.util.List;
  * Folders… of one game (its Manage sheet, or Settings › Folders, which asks which game when there are several): the game folder, the pack folder (pack.tsv and
  * shaders/) and the save folder, each picked with the system folder picker and kept per title ID in the app's preferences (Prefs.folder), so an APK update keeps them
  * and the user never has to pick or pack again. Unset = the defaults: the best pack PackFind finds (the app's storage, packs/<id>, AppStorage, first, then
- * beside the game, then <id>-work/<any name> in the game's folder and up to three folders above it); the save in the app's storage (saves/<id>), into which an older version's save beside the game
- * (<Switch2 root>/saves(-test)/<id>) is copied at the game's next start (SaveMigrate; until then that folder is the save). A picked save folder is given to the
+ * beside the game, then <id>-work/<any name> in the game's folder and up to three folders above it); the save in the game's own save/ (an archive's <id>-work/save/).
+ * An older default is copied only into an empty destination at the next start (SaveMigrate). A picked save folder is given to the
  * host as it is (GameActivity.saveDir); when it is empty and the current one has a save, the user is asked before anything is copied, and nothing is ever deleted
  * or moved.
  */
@@ -117,7 +117,7 @@ final class Folders {
     /** The picked save folder that is gone: the app's own save from now on (the picked one is forgotten), or the folder picker */
     static void saveGoneDialog(MainActivity a, Game g, File gone) {
         Ui.explain(a, "Save folder gone", GameFile.saveGoneText(gone.getName()), gone.getPath())
-                .setPositiveButton("Use the app's save", (x, w) -> { Prefs.folder(a, "save_" + g.titleId, null); a.refresh(); })
+                .setPositiveButton("Use default save", (x, w) -> { Prefs.folder(a, "save_" + g.titleId, null); a.refresh(); })
                 .setNeutralButton("Pick the folder", (x, w) -> { current = g; a.pickFolder(PICK_SAVE, "Pick the folder for " + g.name + "'s save"); })
                 .setNegativeButton("Cancel", null).show();
     }
@@ -201,7 +201,7 @@ final class Folders {
         return why;
     }
 
-    /** The default save folder's state in words: in app storage (and copied there from where), or still beside the game until the next start copies it */
+    /** The default save stays with the game across APK updates and uninstallations. */
     static String saveState(Context a, Game g, File save) {
         File app = AppStorage.save(a, saveId(g));
         if (!SaveStore.same(save, app)) return " (default: your save from an earlier version, beside the game. The game's next start copies it into the app's storage, "

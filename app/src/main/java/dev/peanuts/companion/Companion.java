@@ -15,6 +15,7 @@ import dev.peanuts.ui.GameScreen;
 import dev.peanuts.Bridge;
 import dev.peanuts.GameHold;
 import dev.peanuts.GameReturn;
+import dev.peanuts.NativeCompanion;
 import dev.peanuts.PeanutsPrefs;
 import dev.peanuts.screens.ScreenRole;
 import dev.peanuts.screens.Screens;
@@ -79,7 +80,7 @@ public final class Companion {
         if (!PeanutsPrefs.bottomScreen(game)) return -1;
         String id = titleId(game);
         boolean off = CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF);
-        if (!off && companionInstalled(game, id)) return GameScreen.LOADING;
+        if (!off && (NativeCompanion.selected() || companionInstalled(game, id))) return GameScreen.LOADING;
         return PeanutsPrefs.bottomScreenInGames(game) ? GameScreen.PLAYING : -1;
     }
 
@@ -499,6 +500,7 @@ public final class Companion {
         dm.registerDisplayListener(listener, null);
         listenerDm = dm;
         decidingGame = game; decidingGameName = gameName;
+        NativeCompanion.open(game);
         wanted = firstPage(game);
         openPage(game);
         tellPage(game, "free");
@@ -524,6 +526,7 @@ public final class Companion {
         ui.removeCallbacksAndMessages(null);
         if (held != null) { GameHold.stop(held); held = null; }
         if (shown != null) { try { shown.dismiss(); } catch (RuntimeException ignored) {} shown = null; }
+        NativeCompanion.close();
         screenUp = false; screenPage = false; tvRun = false; CompanionScreen.close();
         if (listenerDm != null && listener != null) { try { listenerDm.unregisterDisplayListener(listener); } catch (RuntimeException ignored) {} }
         listener = null; listenerDm = null;   // unregistered: the listener holds the game activity, and DisplayManager's listeners outlive it
@@ -534,7 +537,7 @@ public final class Companion {
     private static void decide(DisplayManager dm) {
         Activity game = decidingGame;
         if (game == null || stopped || game.isFinishing() || game.isDestroyed()) return;
-        int state = Bridge.rtStateSafe();
+        int state = NativeCompanion.currentState();
         boolean developerReadout = PeanutsPrefs.developerReadout(game);
         if (state == Bridge.RT_PENDING && !developerReadout) {
             ui.postDelayed(() -> decide(dm), DECIDE_POLL_MS);

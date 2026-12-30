@@ -2,6 +2,21 @@
 
 ## Build tools
 
+### Runtime settings lost when replacing an APK (Android)
+
+- **Symptom:** replacing or uninstalling a game APK loses its runtime configuration, logs and pipeline cache even though the dump and save remain on shared storage.
+- **Cause:** launcher preferences and runtime paths were app-owned instead of belonging to the game.
+- **Fix:** all APK variants use [game-local storage](../../app/README.md#game-data-layout-for-every-apk). Typed settings migrate once with retained sources, file locks and atomic updates. Existing settings win across APKs. Logs and host caches move beneath `.banana`; cleanup protects configuration and saves. Secrets, permissions and executable driver libraries remain app-private.
+- **Check:** independent JVM writers, typed migration, new-app reads, corruption preservation and cleanup boundaries pass. A canonical test APK ran RE6 on Turnip R8 with game-local settings/logs/cache, the existing game-local save, and roughly 60 fps. No uninstall or app-data clear was used. The older storage test's symlink case requires privileges unavailable on this Windows host.
+- **Found on:** Resident Evil 6 (game branch).
+
+### NXZR files exposed as compressed bytes
+
+- **Symptom:** a game exits before its first frame with `Shader compile failed. %s`; its SDK may then issue a `Break` after an unimplemented `ExitProcess` returns. On RE6 1.0.2, the exit caller is `main+0x1157dac` and the secondary break is `sdk+0x371744` (build IDs are in its profile). MGS4 1.4.4 instead throws `std::bad_alloc` from `sdk+0x5dc428`, called by `main+0x37abc4`, while reserving replacement-map buckets.
+- **Cause:** the RomFS tree contains NXZR block-compressed files, but `hle_fs.c` previously enabled decoding only with `DM_ROMFS_ZSTD=1`. The shader package therefore reached the game with `NXZR` rather than its original `MFX` header. This is independent of the translated Vulkan shader library and GPU driver.
+- **Fix:** NXZR decoding defaults on in every host built with `DM_NUP_ZSTD`. Valid NXZR files expose their raw size and decoded reads; ordinary files pass through unchanged. `DM_ROMFS_ZSTD=0` remains an explicit diagnostic opt-out. No game-specific patch or environment file is required.
+- **Found on:** Resident Evil 6 (game branch), v131072 (1.0.2); METAL GEAR SOLID 4 (game branch), v393216 (1.4.4), where the NXZR header becomes a 16 GiB allocation.
+
 ### Homebrew .NET is on PATH but apphosts cannot find the runtime
 
 - **Symptom:** the shader translator (a standalone .NET apphost) stops with exit code 131 and `.NET location: Not found`, even though `dotnet` is on `PATH`.
@@ -628,6 +643,20 @@
 - **Cause:** a shared cache in front of the Forgejo host (Cloudflare and/or the server's own), keyed on the full request URL, answered the releases API from a copy taken before the publication and kept it well past its `max-age`. The updater asked the same fixed URL (`UpdateCheck.Source.api`) at every check, so every phone got the same stale JSON; GitHub's API is not cached this way, but every source goes through the same code.
 - **Fix:** `Updater.releases(Source)` asks each list through `UpdateCheck.busted(source.api, <System.currentTimeMillis()>)`, the URL with a fresh `_=<time>` query parameter appended at request time (`?` or `&` as the URL needs), so each check is a URL no cache has seen, and sends `Cache-Control: no-cache` and `Pragma: no-cache` (`open(..., fresh)`). The configured URL stays the plain one (docs, `update.txt`, `allowedAsset`). The APK download is unchanged: an asset's URL is new with each release and the file is checked by size and, where the API gives a digest, SHA-256. Checked by `packer/tests/test_android_update.py` (`UpdateCheckJvmTest`: `busted` with and without a query, the source URL a prefix; `test_list_not_cached`).
 - **Found on:** the publication of Banana Native v0.2.3 on git.eden-emu.dev (2026-11-08); the launcher, no game. Installed apps up to v0.2.3 keep asking the plain URL: they find the next release once the cache lets it through, or by a manual install.
+
+### A dedicated release opens setup instead of its game
+
+- **Symptom:** a freshly installed dedicated release opens the empty game-library setup page; the launcher logs that `game`, `pack`, `save` and `run` were ignored because ADB control is off. The corresponding debug APK starts normally.
+- **Cause:** `AutoLaunch.fill` inserted the APK asset's launch defaults into the incoming intent before the external-command gate ran. Release builds disable ADB control by default, so both the initial gate and `fromIntent` removed the trusted defaults.
+- **Fix:** sanitize the external intent first, then add defaults from the packaged asset and handle that result through the private `fromAllowedIntent` entry. External intents still go through `fromIntent` and its gate. No intent extra can select the trusted path, and ADB control stays off. The launcher regression test checks both call paths and their ordering.
+- **Found on:** [Persona 5 Royal, Asian release](../../games/01004B10157F2000/README.md#found-on-this-game), dedicated signed 1.0.0 on Android; applies to dedicated release APKs using asset auto-launch.
+
+### Compiled companion pages in dedicated APKs
+
+- **Symptom:** a dedicated title needs a read-only native game-state reader and a custom map view while retaining the launcher's companion display placement, Off setting and focus behavior.
+- **Cause:** the package runtime's bitmap page is not the only possible companion producer. Running a separate Presentation manager would duplicate display and activity lifecycle handling.
+- **Fix:** the dedicated build includes its optional `android/games/<id>/java/` sources. Only the packaged launch asset, matched to the running title ID, may select a `NativeCompanion` class. The existing `Companion` manager uses its readiness result, and `CompanionPage` hosts its view behind the normal focus and brightness policy. Views implement the start/stop lifecycle and stop polling while their window is hidden or detached. Generic APKs retain the package runtime path.
+- **Found on:** [Persona 5 Royal, Asian release](../../games/01004B10157F2000/README.md#found-on-this-game), using a build-gated native reader and externally prepared roadmaps. A short user smoke test passed; wider display and transition coverage remains open.
 
 ## Recommended settings (Android)
 

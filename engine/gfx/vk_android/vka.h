@@ -426,10 +426,19 @@ int vka_tex_rs_up(vka_img *im, VkCommandBuffer cb);               // 1 = scaled 
 int vka_tex_rs_down(vka_img *im, VkCommandBuffer cb, int why);    // 1 = at 1x (now or already), 0 = it could not be made 1x now; no render pass open in cb
 void vka_rs_stats(char *b, size_t n, double frames);
 int vka_rp_rs(const p_set_rt *rt, int has_rt);                    // vka_draw.c: the targets brought to one scale: 1 scaled, 0 at 1x, -1 not possible this time
-// A rectangle of the texture's level 0 as im's pixels (unchanged for an unscaled image); 0 = nothing of it lies inside
-static inline int vka_rs_rect(const vka_img *im, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+// A rectangle of the texture's level lv as im's pixels (unchanged for an unscaled image); 0 = nothing of it lies inside
+static inline int vka_rs_rect_lv(const vka_img *im, uint32_t lv, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     if (!im->rsc) return 1;
-    return vkrs_region(x, w, (uint32_t)im->d.width, vka_rs_q) && vkrs_region(y, h, (uint32_t)im->d.height, vka_rs_q);
+    uint32_t dw = (uint32_t)im->d.width >> lv ? (uint32_t)im->d.width >> lv : 1;
+    uint32_t dh = (uint32_t)im->d.height >> lv ? (uint32_t)im->d.height >> lv : 1;
+    if (!vkrs_region(x, w, dw, vka_rs_q) || !vkrs_region(y, h, dh, vka_rs_q)) return 0;
+    uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
+    if (*x + *w > (int32_t)lw) *w = (int32_t)lw - *x;
+    if (*y + *h > (int32_t)lh) *h = (int32_t)lh - *y;
+    return *w > 0 && *h > 0;
+}
+static inline int vka_rs_rect(const vka_img *im, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    return vka_rs_rect_lv(im, 0, x, y, w, h);
 }
 
 // Texture level lv as a level of im (a sparse or soft texture's image starts at level im->base): 0 when the image does not hold it
@@ -575,6 +584,8 @@ int vka_tex_id_class(int id);                       // the numeric class of text
 int vka_tex_id_class_rec(int id);                   // the same, memoized for the recording thread (by the ID's registration version)
 VkSampler vka_samp_id_rec(int id, VkFormat view_fmt);   // direct combined sampler for this view; UNDEFINED = separate sampler; NULL = not registered
 VkSampler vka_samp_default(void);                   // the sampler an unbound sampler slot reads with (nearest, clamp to edge)
+vka_img *vka_tex_id_draw_img(int id, VkCommandBuffer cb, unsigned *base_level, unsigned *base_layer);   // PEANUTS: texture ID id's image and view base level/layer for DrawTexture
+int vka_samp_id_linear(int id);                     // PEANUTS: 1 when registered sampler ID id uses linear filtering, 0 for nearest or unregistered
 int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s);   // combined image+sampler descriptor memo for recording thread
 
 // ---------- Shaders (vka_shader.c) ----------
@@ -706,6 +717,7 @@ int vka_classic_rp(void);   // DM_VK_CLASSIC_RP: the game's passes as VkRenderPa
 VkRenderPass vka_rp_compat(const VkFormat *cf, uint32_t n, VkFormat df, VkFormat sf, uint32_t samples);   // a render pass pipelines of those targets are made against
 int vka_state_op(vka_dstate *d, uint32_t op, const void *a);   // 1 = a state record, taken
 // The render pass the draws of a submission go into: opened at a draw, closed by anything that is not a draw or state (vka_rp_end), and by a new SET_RT
+enum { VKA_NSLOT = 32 };   // PEANUTS: submission command-buffer / descriptor-pool ring depth shared by vka_exec.c and vka_draw.c
 void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot);    // the slot's per-draw descriptor sets are free again (its last fence is done)
 void vka_rp_end(void);
 int vka_rp_split_ok(const p_set_rt *rt, int has_rt);
@@ -754,13 +766,14 @@ void vka_gbar_stats(char *b, size_t n, double frames);
 void vka_enc_start(VkCommandBuffer cb);     // after vkBeginCommandBuffer on the replay thread: its calls into cb are deferred (when DM_VK_ENC is on)
 void vka_enc_stop(void);                    // before vkEndCommandBuffer / a submit / a pool use: every deferred call made, none deferred from now on
 void vka_enc_sync(void);                    // every deferred call made (a direct call that must land in order follows)
+void vka_enc_frame(uint64_t draws, uint64_t rec_ns);   // PEANUTS: per-frame recording load for DM_VK_ENC_AUTO
 int vka_enc_on(void);
 int vka_enc_call(void (*fn)(const void *), const void *arg, size_t n);   // fn on the encoder thread in order (1), or 0: encoder off
 // render conditions the GPU decides (DM_VK_RC_GPU, vka_exec.c): vka_rcg_begin just before a draw's or a dispatch's own vkCmd* (vka_draw.c), vka_rcg_close after it and before
 // a pass ends (the conditional rendering begun inside a pass ends inside it)
 void vka_rcg_begin(void);
 void vka_rcg_close(void);
-enum { VKA_RCG_SLOTS = 8 };   // the predicate buffer's regions: vka_exec.c's command buffer slots (NSLOT)
+enum { VKA_RCG_SLOTS = VKA_NSLOT };   // the predicate buffer's regions: vka_exec.c's command buffer slots (NSLOT)
 int vka_rcg_ready(void);   // vka_rcgpu.c: the predicate pass and buffer made (DM_VK_RC_GPU=1 on a device with conditional rendering and buffer device addresses)
 int vka_rcg_pred(VkCommandBuffer cb, unsigned slot, uint32_t idx, uint32_t flags, uint64_t a, uint64_t b, uint64_t ka, uint64_t kb, uint32_t *off);
 uint32_t vka_rcg_per(void);   // predicates a submission may have
@@ -830,4 +843,10 @@ enum { VKA_FG_MAX = 3 };
 int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence, int format,
                  double acq_s, double game_wait_s, vka_img **gen, double *hold, double *out_period, uint64_t *wait_ns);   // wait_ns: its CPU wait for the frame's fence
 uint64_t vka_refresh_ns(void);   // vka_present.c: the panel's refresh period in ns from display timing, 0 when not known (present thread)
+// PEANUTS: second-screen (sub-screen) live GPU output (vka_subscreen.inc)
+int vka_sub_match_size(uint32_t w, uint32_t h);
+void vka_sub_note_rt(uint64_t serial);
+int vka_sub_active(void);
+uint64_t vka_sub_serial(void);
+void vka_sub_size(uint32_t *w, uint32_t *h);
 #include "vka_tf.h"   // NVN transform feedback (vka_tf.c)

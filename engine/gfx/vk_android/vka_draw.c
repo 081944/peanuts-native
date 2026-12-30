@@ -90,7 +90,7 @@ static int statics(void) {
 }
 
 // ---------- Descriptor sets that do not fit a push (per submission slot) ----------
-enum { NSLOT = 8, MAXPOOLS = 64 };
+enum { NSLOT = VKA_NSLOT, MAXPOOLS = 64 };
 static VkDescriptorPool g_dp[NSLOT][MAXPOOLS]; static int g_ndp[NSLOT], g_cur_dp[NSLOT];
 void vka_dyn_invalidate(void);
 static void ds_forget(void);   // (below)
@@ -144,7 +144,7 @@ static struct {
     uint8_t c_load, c_dc; vka_img *catt[8];              // loaded colour targets & image-only DONT_CARE stores
     vka_img *cim[8]; uint32_t clv[8], cl0[8], cnl_ci[8]; int nci;   // the colour attachments (DM_VK_NANSCAN); cnl_ci for subregion BC alias sync
     int bc_full; uint32_t bc_x0, bc_y0, bc_x1, bc_y1;   // union of draw write rects in this pass for BC alias sync
-    p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
+    p_set_rt rt; tex_t rt_color[8], rt_depth; int has_rt; // the targets it was opened for: a later SET_RT of the same targets keeps it open (owned tex_t copies)
     uint32_t cnl[8], dnl; VkExtent2D cext[8], dext;      // each attachment's layers and level size (clears in the pass must cover what they would outside it)
     int swrite;                                          // a draw of the pass wrote memory (storage buffers or images, raw global stores, a geometry shader's claim)
     int bar_pending;                                     // a game barrier came inside the pass and was taken there (vka_rp_game_barrier): the draws after it are checked (bar_hazard)
@@ -223,18 +223,30 @@ int vka_rp_ub_defer(uint64_t dst, uint64_t n, const void *data) {
 // Clears waiting for the pass of their targets (vka_rp_clear), in order: the next draw over the same targets opens its pass with them (loadOp CLEAR, or vkCmdClearAttachments),
 // anything else does them outside a pass first (pc_flush), as before
 enum { NPC = 16 };
-static struct { int n; p_set_rt rt; vka_pclear c[NPC]; } PC;
+static struct { int n; p_set_rt rt; tex_t rt_color[8], rt_depth; vka_pclear c[NPC]; } PC;
+static void rt_copy(p_set_rt *dst, tex_t dc[8], tex_t *dd, const p_set_rt *src) {
+    *dst = *src;
+    for (int k = 0; k < dst->n && k < 8; k++)
+        if (dst->color[k]) { dc[k] = *dst->color[k]; dst->color[k] = &dc[k]; }
+    if (dst->depth) { *dd = *dst->depth; dst->depth = dd; }
+}
 static void pc_flush(void) { int n = PC.n; PC.n = 0; for (int i = 0; i < n; i++) vka_clear_outside(&PC.c[i]); }
 // The same targets: the same textures and the same views of them (field by field: the records' padding is not compared)
 static int view_same(const view_t *a, const view_t *b) {
     return a->set_levels == b->set_levels && a->set_layers == b->set_layers && a->set_format == b->set_format && (!a->set_levels || (a->base_level == b->base_level && a->nlevels == b->nlevels)) &&
            (!a->set_layers || (a->min_layer == b->min_layer && a->nlayers == b->nlayers)) && (!a->set_format || a->format == b->format);
 }
+static int tex_same(const tex_t *a, const tex_t *b) {
+    if (a == b) return 1;
+    if (!a || !b) return 0;
+    if (a->serial || b->serial) return a->serial == b->serial;
+    return a->mem == b->mem && a->off == b->off && a->d.format == b->d.format && a->d.width == b->d.width && a->d.height == b->d.height;
+}
 static int rt_same(const p_set_rt *a, int ha, const p_set_rt *b, int hb) {
     if (!ha || !hb) return !ha && !hb;
-    if (a->n != b->n || a->depth != b->depth || !!a->has_dview != !!b->has_dview || (a->has_dview && !view_same(&a->dview, &b->dview))) return 0;
+    if (a->n != b->n || !tex_same(a->depth, b->depth) || !!a->has_dview != !!b->has_dview || (a->has_dview && !view_same(&a->dview, &b->dview))) return 0;
     for (int i = 0; i < a->n && i < 8; i++) {
-        if (a->color[i] != b->color[i] || !!a->has_cview[i] != !!b->has_cview[i]) return 0;
+        if (!tex_same(a->color[i], b->color[i]) || !!a->has_cview[i] != !!b->has_cview[i]) return 0;
         if (a->color[i] && a->has_cview[i] && !view_same(&a->cview[i], &b->cview[i])) return 0;
     }
     return 1;
@@ -339,6 +351,7 @@ static int g_zdir, g_zlog_pass; static uint32_t g_zlog_n, g_zpart_d;
 // condition skips into targets of that size (`rt log draw … skipped by a render condition`, vka_exec.c) and draws that end early (empty scissor, both faces culled). To
 // see why a small pass (Ocarina of Time's 213x120 light-volume tiles) leaves its target as cleared. DM_VK_RT_LOG_LINES (live, default 400): lines in a run, only logged ones count
 static uint32_t g_rtl_gen = UINT32_MAX, g_rtl_w, g_rtl_h, g_rtl_d; static int g_rtl_pass; static _Atomic int g_rtl_lines;
+static int g_sub_skip_draw;   // PEANUTS: DM_VK_SUBSCREEN: suppress PiP draw on Screen-1
 static int rtl_size(uint32_t w, uint32_t h) {
     uint32_t g = atomic_load_explicit(&vka_env_gen, memory_order_relaxed);
     if (g != g_rtl_gen) { g_rtl_gen = g; g_rtl_w = g_rtl_h = 0; char b[64]; unsigned a, c; if (vka_env_str("DM_VK_RT_LOG", b, sizeof b) && sscanf(b, "%ux%u", &a, &c) == 2) { g_rtl_w = a; g_rtl_h = c; } }
@@ -375,13 +388,13 @@ void vka_rp_end(void) {
     g_zlog_pass = 0;
     vka_oq_pass_end();   // an occlusion query active in the pass ends inside it
     if (R.classic) vk.vkCmdEndRenderPass(g_cb); else vk.vkCmdEndRendering(g_cb);
-    // scope pass-end barrier to the stages that wrote in this pass
-    VkPipelineStageFlags src = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkAccessFlags acc = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    // scope pass-end barrier to the stages that wrote in this pass (skip when a pass had no attachments or shader writes, e.g. pure TF/rasterizer-discard)
+    VkPipelineStageFlags src = 0;
+    VkAccessFlags acc = 0;
+    if (R.ncolor) { src |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; acc |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; }
     if (R.df || R.sf) { src |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
     if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
-    vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
-
+    if (src) vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)
     // queue BC alias sync for colour targets using the pass's exact dirty write box (or full if cleared/unbounded)
@@ -529,7 +542,7 @@ static void rt_range(const vka_img *im, const view_t *v, int has_v, uint32_t *lv
     if (*l0 + *nl > all) *nl = *l0 < all ? all - *l0 : 0;
 }
 // Whether a draw's scissor fits inside a narrowed renderArea (R.area_cut): a draw outside it ends the pass so the next one opens over its own area
-static p_set_rt g_miss_rt; static int g_miss_n;   // draws that did not fit a narrowed area, over the same targets: from the 2nd, those targets keep the full area for the rest of the submission (each of the ink map's ~600 occlusion queries has its own scissor, so narrowing again would end the pass for every one); a miss on another 16M-pixel target replaces the record
+static p_set_rt g_miss_rt; static tex_t g_miss_rt_c[8], g_miss_rt_d; static int g_miss_n;   // draws that did not fit a narrowed area, over the same targets: from the 2nd, those targets keep the full area for the rest of the submission (each of the ink map's ~600 occlusion queries has its own scissor, so narrowing again would end the pass for every one); a miss on another 16M-pixel target replaces the record
 static void rp_miss_reset(void) { g_miss_n = 0; }   // a new submission starts the count again (a later pass on those targets may narrow once more)
 static inline void rs_sc(const p_scissor *sc, int rsc, int64_t *x0, int64_t *y0, int64_t *x1, int64_t *y1);   // (below)
 static int rp_area_fits(const p_scissor *sc, int has_sc, const vka_dstate *d, const p_set_rt *rt, int has_rt) {
@@ -538,7 +551,7 @@ static int rp_area_fits(const p_scissor *sc, int has_sc, const vka_dstate *d, co
     int64_t x0_, y0_, x1, y1; rs_sc(sc, R.rsc, &x0_, &y0_, &x1, &y1);   // in the pass's pixels (DM_RES_SCALE; the game's own at 1x, as before)
     if (x1 > R.full_w) x1 = R.full_w; if (y1 > R.full_h) y1 = R.full_h;
     if (x1 <= (int64_t)R.area.extent.width && y1 <= (int64_t)R.area.extent.height) return 1;
-    if (rt && has_rt) { if (g_miss_n && rt_same(rt, 1, &g_miss_rt, 1)) g_miss_n++; else { g_miss_rt = *rt; g_miss_n = 1; } }
+    if (rt && has_rt) { if (g_miss_n && rt_same(rt, 1, &g_miss_rt, 1)) g_miss_n++; else { rt_copy(&g_miss_rt, g_miss_rt_c, &g_miss_rt_d, rt); g_miss_n = 1; } }
     return 0;
 }
 // resolution scale (vka_tex.c vka_resscale.inc). The targets of a pass are all scaled or all at 1x: all scaled when each is scaled already or can be
@@ -606,8 +619,8 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     vka_img *fb_im[9]; uint32_t fb_lv[9]; int nfb = 0;   // the attachments' images and levels (vka_tex_feedback)
     vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
     memset(&R, 0, sizeof R);
-    if (has_rt) R.rt = *rt; R.has_rt = has_rt;
-    R.rsc = rs; R.rsf = rs ? vka_rs_q / 4.0f : 1.0f;   // (DM_RES_SCALE)
+    if (has_rt) rt_copy(&R.rt, R.rt_color, &R.rt_depth, rt); R.has_rt = has_rt;
+    R.rsc = rs; R.rsf = rs ? vkrs_float(vka_rs_q) : 1.0f;   // (DM_RES_SCALE)
     int n = has_rt ? (rt->n < 8 ? rt->n : 8) : 0;
     for (int i = 0; i < n; i++) {
         ca[i] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
@@ -777,6 +790,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     R.dwrote = (dp && dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) || (sp && sp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR);
     for (int k = 0; k < nlate; k++) if (late[k]->asp & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) R.dwrote = 1;
     g_rtl_pass = rtl_size(w, h); g_rtl_d = 0;
+    if (has_rt && rt->n > 0 && rt->color[0] && vka_sub_match_size(w, h)) vka_sub_note_rt(rt->color[0]->serial);   // PEANUTS: DM_VK_SUBSCREEN
     if (g_rtl_pass && rtl_room()) {   // DM_VK_RT_LOG: the pass's targets
         char b[600]; size_t bn = 0;
         for (int i = 0; i < n && bn < sizeof b; i++) if (ca[i].imageView) {
@@ -863,11 +877,14 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
     if (R.on && !rt_same(rt, has_rt, &R.rt, R.has_rt)) return 0;
     if (!R.on) {
         if (PC.n && (!rt_same(rt, has_rt, &PC.rt, 1) || PC.n == NPC)) pc_flush();
-        if (!PC.n) PC.rt = *rt;
+        if (!PC.n) rt_copy(&PC.rt, PC.rt_color, &PC.rt_depth, rt);
         PC.c[PC.n++] = *c;
         return 1;
     }
     int ci = c->ci; uint32_t nl = c->nl; VkRect2D rc = c->rc;
+    // PEANUTS: mid-pass vkCmdClearAttachments on depth/stencil in dynamic rendering leaves stale LRZ/depth on Turnip
+    // (Disco Elysium UI quads at z=0 with GREATER_OR_EQUAL are rejected over 3D geometry); end the pass and clear outside.
+    if (ci < 0 && V.driver_id == VK_DRIVER_ID_MESA_TURNIP) return 0;
     if (ci >= 0 ? ci >= 8 || !R.cf[ci] || (R.c_dc >> ci & 1) || R.cnl[ci] != nl || nl != R.layers : ((c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) && !R.df) || ((c->asp & VK_IMAGE_ASPECT_STENCIL_BIT) && !R.sf) || R.dnl != nl || nl != R.layers) return 0;   // R.c_dc
     if ((uint32_t)rc.offset.x + rc.extent.width > R.area.extent.width || (uint32_t)rc.offset.y + rc.extent.height > R.area.extent.height) return 0;
     VkClearAttachment ca = {c->asp, ci >= 0 ? (uint32_t)ci : 0, c->in}; VkClearRect cr = {rc, 0, nl};
@@ -1291,7 +1308,7 @@ typedef struct { VkBuffer buf; VkDeviceSize off; } c0_at;
 static struct { int valid; vka_span s; uint64_t k[3]; uint8_t b[DMSH_DRV_SIZE]; } g_dm[VKA_NSTAGE][3];   // k: what the bytes were filled from (drv_key)
 static struct { int valid; vka_gmem_gen_t gen; vka_span s; } g_gm;   // segment + sparse pair gen
 static struct { int valid; uint32_t ref; vka_span s; } g_sm_ref;   // the support buffer with the alpha test's reference (stage_writes)
-static struct { int valid, alpha; uint32_t ref; float rs0, v; vka_span s; } g_sm_rs;   // the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
+static struct { int valid, alpha; uint32_t ref; float rs0, v; uint64_t hash; vka_span s; } g_sm_rs;   // the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
 static int g_drv_memo = 1, g_drv_stamp = 1; static uint64_t g_dm_hit, g_dm_miss, g_dm_stamp;
 static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
 // What a graphics stage's segment is filled from (vka_bind.c vka_drv_fill), as stamps and values: c0 from the stage's storage buffers, the base instance and the sample
@@ -1688,19 +1705,40 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
 // fetch from the stage's i-th plain 2D texture (and unscales its size query): the library does not say which binding i is, so every entry gets the factor when all the
 // stage's plain 2D textures it fetches from or sizes are scaled images (the entries of textures it only samples are not read) and stays 1 when none is (rs_fetch_fix makes it one or the other); negative in a pixel shader whose pass and textures are
 // one size, which makes the helper fetch the pixel's own texel instead of every other one. Only shaders that read those entries are looked at (vka_shader.rs_fetch)
-static struct { uint8_t tx; uint32_t w, h; } g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures are scaled images, and their size when they have one size
+static struct {
+    uint8_t tx, per_tex, n;
+    uint32_t w, h;
+    uint8_t slot[VKRS_FB_MAX], rsc[VKRS_FB_MAX];
+    uint32_t sw[VKRS_FB_MAX], sh[VKRS_FB_MAX];
+} g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures (uniform or per-slot)
 static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, VkDescriptorBufferInfo *bi) {   // 1 = *bi is a support buffer with the scale in it
-    float f = vka_rs_q / 4.0f, rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
-    if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
-    if (rs0 == 1.0f && !v) return 0;
+    float f = vkrs_float(vka_rs_q), rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
+    uint64_t h = 0; float sv[VKRS_FB_MAX];
+    if (g_rsx[st].per_tex) {
+        if (rs0 == 1.0f && !g_rsx[st].tx) return 0;
+        h = 1469598103934665603ull;
+        for (int j = 0; j < g_rsx[st].n; j++) {
+            float x = g_rsx[st].rsc[j] ? (st == 1 && rs0 != 1.0f && g_rsx[st].sw[j] == R.full_w && g_rsx[st].sh[j] == R.full_h ? -f : f) : 1.0f;
+            sv[j] = x; uint32_t bits; memcpy(&bits, &x, 4);
+            h = (h ^ ((uint64_t)g_rsx[st].slot[j] << 32 | bits)) * 1099511628211ull;
+        }
+        if (!h) h = 1;
+    } else {
+        if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
+        if (rs0 == 1.0f && !v) return 0;
+    }
     int alpha = st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS; uint32_t ref = 0;
     if (alpha) memcpy(&ref, &d->alpha_ref, 4);   // word 0: the alpha test's reference, as below
-    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
+    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v && g_sm_rs.hash == h) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
     vka_span s; if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return 0;
     memcpy(s.ptr, g_support.ptr, VKA_SUPPORT_SIZE); if (alpha) memcpy(s.ptr, &ref, 4);
     memcpy(s.ptr + 192, &rs0, 4);
-    if (v != 0) for (int i = 1; i < 73; i++) memcpy(s.ptr + 192 + 16 * i, &v, 4);
-    g_sm_rs.valid = 1; g_sm_rs.alpha = alpha; g_sm_rs.ref = ref; g_sm_rs.rs0 = rs0; g_sm_rs.v = v; g_sm_rs.s = s;
+    if (g_rsx[st].per_tex) {
+        for (int j = 0; j < g_rsx[st].n; j++) memcpy(s.ptr + 192 + 16 * g_rsx[st].slot[j], &sv[j], 4);
+    } else if (v != 0) {
+        for (int i = 1; i < 73; i++) memcpy(s.ptr + 192 + 16 * i, &v, 4);
+    }
+    g_sm_rs.valid = 1; g_sm_rs.alpha = alpha; g_sm_rs.ref = ref; g_sm_rs.rs0 = rs0; g_sm_rs.v = v; g_sm_rs.hash = h; g_sm_rs.s = s;
     *bi = (VkDescriptorBufferInfo){s.buf, s.off, VKA_SUPPORT_SIZE};
     return 1;
 }
@@ -1788,6 +1826,14 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
             int storage = r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE; uint64_t ti_ = g_prof ? cntvct() : 0;
             VkImageView v = VK_NULL_HANDLE; VkSampler s = VK_NULL_HANDLE; VkImageLayout lay = VK_IMAGE_LAYOUT_GENERAL;
             // combined image+sampler descriptor memo fast path
+            // PEANUTS: DM_VK_SUBSCREEN: suppress redundant PiP draw on Screen-1 when Screen-2 is actively displaying this sub-screen RT
+            if (st == 1 && vka_sub_active() && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0) {
+                uint32_t sw = 0, sh_ = 0; vka_sub_size(&sw, &sh_); uint64_t sser = vka_sub_serial();
+                if (sser && R.full_w > sw && R.full_h > sh_) {
+                    vka_img *sim = vka_tex_id_img(r[i].tid, VK_NULL_HANDLE);
+                    if (sim && sim->serial == sser) g_sub_skip_draw = 1;
+                }
+            }
             if (r[i].desc == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && (r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid > 0 && !g_rtl_pass && !tex_peek_any()
                 && vka_tex_img_samp_rec(r[i].tid, r[i].sid, g_cb, r[i].dim, g_bs_frame, g_bs_fence, &v, &s)) {
                 if (g_class_nlog < 64) class_note(sh, st, &r[i], r[i].tid, 0);
@@ -2101,6 +2147,28 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
     for (int st = 0; st < VKA_NSTAGE; st++) {
         const vka_shader *s = sh[st]; if (!s || !s->rs_fetch || (st == 1 && d->rast_discard)) continue;
         const vka_res *r = g_wk.r[st]; int n = g_wk.n[st], ns = 0, nu = 0, same = 1, mixed = 0; uint32_t w = 0, h = 0;
+        if (s->rs_fb.per_tex) {
+            uint8_t cnt = 0;
+            for (int i = 0; i < n; i++) {
+                if (r[i].what != VKA_R_TEX || !r[i].tid || (r[i].dim & (DMSH_VK_DIM_MASK | DMSH_VK_DIM_ARRAY | DMSH_VK_DIM_MS)) != 1) continue;
+                if ((i && r[i - 1].binding == r[i].binding) || (i + 1 < n && r[i + 1].binding == r[i].binding)) continue;
+                int k = vkrs_fb_find(&s->rs_fb, r[i].binding); if (k < 0) continue;
+                vka_img *im = vka_tex_id_img(r[i].tid, g_cb); if (!im) continue;
+                uint8_t sl = s->rs_fb.slot[k];
+                if (!sl) {
+                    if (im->rsc) { vka_rp_end(); vka_rs_st.ctx_key = s->key; if (!vka_tex_rs_down(im, g_cb, RS_WHY_FETCH_MIX)) vka_rs_st.skip++; vka_rs_st.ctx_key = 0; }
+                    continue;
+                }
+                if (cnt < VKRS_FB_MAX) {
+                    g_rsx[st].slot[cnt] = sl; g_rsx[st].rsc[cnt] = (uint8_t)(im->rsc != 0);
+                    g_rsx[st].sw[cnt] = im->w; g_rsx[st].sh[cnt] = im->h; cnt++;
+                }
+                if (im->rsc) ns++; else nu++;
+            }
+            g_rsx[st].per_tex = 1; g_rsx[st].n = cnt; g_rsx[st].tx = (uint8_t)(ns > 0);
+            if (ns) vka_rs_st.fd_all++; else vka_rs_st.fd_none++;
+            continue;
+        }
         for (int pass = 0; pass < 2; pass++) {
             ns = nu = 0; same = 1; w = h = 0;
             for (int i = 0; i < n; i++) {
@@ -2512,7 +2580,7 @@ typedef struct {
 static isnap g_ia;   // the last direct indexed draw drawn alone that a run could start from
 static struct { int open; isnap base; VkPipeline ipipe; uint32_t wv, wp; VkDeviceSize win_v, win_p; uint32_t *args, *table, n; uint64_t mark;
     // the fast join (inst_fast): the moved block's uniform slots and their addresses at the run's first draw, the state generation, the draw's own records
-    int fast, iv, ip; vka_range uv, up; uint32_t gen; uint64_t ibuf; int32_t prim, itype; int has_rt, has_sc; p_set_rt rt; p_scissor sc; } RUN;
+    int fast, iv, ip; vka_range uv, up; uint32_t gen; uint64_t ibuf; int32_t prim, itype; int has_rt, has_sc; p_set_rt rt; tex_t rt_color[8], rt_depth; p_scissor sc; } RUN;
 static uint64_t g_inst_runs, g_inst_joined, g_inst_falls, g_inst_fast;
 static int inst_snap(isnap *s, VkPipeline p, VkBuffer ib, VkDeviceSize io, VkIndexType it, const p_draw_idx *di, const vka_dstate *d) {
     if (g_w.n > 64) return s->valid = 0;
@@ -2597,7 +2665,7 @@ static int inst_fast(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scis
     if (di->ind || di->mdi_cnt || di->ibuf != RUN.ibuf || di->count != (int32_t)RUN.base.cnt || di->base_vertex != RUN.base.bv || di->itype != RUN.itype || di->prim != RUN.prim
         || di->instances > 1 || di->base_instance || d->b.base_instance) return 0;
     for (int st = 0; st < VKA_NSTAGE; st++) { uint32_t allow = st == 0 ? 1u << RUN.iv : st == 1 ? 1u << RUN.ip : 0; /* NVN stages: 0 vertex, 1 fragment */ if (d->ubo_dirty[st] & ~allow) return 0; }
-    if (has_rt != RUN.has_rt || (has_rt && memcmp(rt, &RUN.rt, sizeof *rt)) || has_sc != RUN.has_sc || (has_sc && memcmp(sc, &RUN.sc, sizeof *sc))) return 0;
+    if (!rt_same(rt, has_rt, &RUN.rt, RUN.has_rt) || has_sc != RUN.has_sc || (has_sc && memcmp(sc, &RUN.sc, sizeof *sc))) return 0;
     vka_range v = d->b.ubo[0][RUN.iv], f = d->b.ubo[1][RUN.ip];
     int64_t dv = (int64_t)v.addr - (int64_t)RUN.uv.addr, dp = (int64_t)f.addr - (int64_t)RUN.up.addr;
     if (dv != dp || dv < 0 || (dv & 15) || v.size != RUN.uv.size || f.size != RUN.up.size) return 0;
@@ -2618,8 +2686,8 @@ static void inst_fast_arm(vka_dstate *d, const p_set_rt *rt, int has_rt, const p
             return; }
         RUN.uv = d->b.ubo[0][RUN.iv]; RUN.up = d->b.ubo[1][RUN.ip];
         RUN.ibuf = di->ibuf; RUN.prim = di->prim; RUN.itype = di->itype;
-        RUN.has_rt = has_rt; if (has_rt) RUN.rt = *rt; RUN.has_sc = has_sc; if (has_sc) RUN.sc = *sc;
-        RUN.fast = 1;
+        RUN.has_rt = has_rt; if (has_rt) rt_copy(&RUN.rt, RUN.rt_color, &RUN.rt_depth, rt); RUN.has_sc = has_sc; if (has_sc) RUN.sc = *sc;
+        RUN.fast = VKA_ENV("DM_VK_INSTANCE_FAST", 1) != 0;
     }
     RUN.gen = d->bind_gen; memset(d->ubo_dirty, 0, sizeof d->ubo_dirty);
 }
@@ -2728,6 +2796,7 @@ static int bisect_drop(vka_shader *const *sh) {
 }
 
 void vka_draw(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const p_draw *dw, const p_draw_idx *di) {
+    g_sub_skip_draw = 0;
     static int tick;
     if (!g_prof_all && (g_prof_every <= 0 || ++tick < g_prof_every)) { draw_body(d, rt, has_rt, sc, has_sc, dw, di); return; }
     tick = 0; g_prof = 1; g_pt_ph = -1;
@@ -3163,6 +3232,17 @@ DRAW_STEP int draw_pass_prepare(draw_st *c) {
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     ubs_tick();   // DM_VK_UB_STATS
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // bounded draw ranges
+    // PEANUTS: flush batched transform-feedback captures before any non-TF draw so vertex/indirect readers see the copied streams
+    if (R.on && !c->tfc && vka_tf_pending()) vka_rp_end();
+    // PEANUTS: a rasterizer-discard draw produces no fragments, so strip unused attachments when no colour/depth pass or clear is open;
+    // a depth-only draw (!sh[1]) with no pending colour clears and no open colour pass drops unused colour attachments
+    // so tilers (Adreno/Turnip) skip loading/storing untouched colour targets and use larger GMEM tiles (DM_VK_ZONLY_STRIP=0: off)
+    p_set_rt zrt;
+    if (d->rast_discard && has_rt && !PC.n && (!R.on || (!R.ncolor && !R.df && !R.sf)) && VKA_ENV("DM_VK_TF_BATCH", 1)) {
+        has_rt = 0;
+    } else if (!sh[1] && has_rt && rt->depth && rt->n > 0 && !PC.n && (!R.on || R.ncolor == 0) && VKA_ENV("DM_VK_ZONLY_STRIP", 1)) {
+        zrt = *rt; zrt.n = 0; rt = &zrt;
+    }
     // reuse the attachment comparison and depth scan if the pass stays open
     int same_targets = R.on && rt_same(rt, has_rt, &R.rt, R.has_rt);
     uint64_t depth_checked_pass = UINT64_MAX;
@@ -3576,6 +3656,7 @@ DRAW_STEP void draw_emit(draw_st *c) {
     vka_oq_draw();   // counting samples passed: the pass's first draw (or the first after a report, a reset or a clear) begins an occlusion query
 
     PT(7);
+    if (g_sub_skip_draw) { g_sub_skip_draw = 0; return; }   // PEANUTS: DM_VK_SUBSCREEN: PiP suppressed on Screen-1
     if (g_fs_sub) g_sub_drawn = 1;   // (prepass_draw: its depth reached the draw)
     // The draw
     uint32_t binst = d->b.base_instance;   // bounded draw ranges

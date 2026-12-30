@@ -114,6 +114,11 @@ public final class ReadinessActivity extends Activity {
         setMark(-1);
         Context app = getApplicationContext();
         new Thread(() -> {
+            try { BundledDriver.prepare(app); }
+            catch (Exception e) {
+                ui.post(() -> { running = false; verdict.setText("Bundled GPU driver could not be prepared: " + GpuDriver.why(e)); });
+                return;
+            }
             GpuDriver.Info d = GpuDriver.selected(app);
             String drv = d == null ? "" : d.dir.getPath();
             if (vulkan == null || !vulkan.startsWith("unchecked=")) {

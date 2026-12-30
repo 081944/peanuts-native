@@ -1,0 +1,7 @@
+{
+  "url": "https://github.com/K11MCH1/AdrenoToolsDrivers/releases/download/v26.0.0-rc08/Turnip_v26.0.0_R8.zip",
+  "sha256": "e634db0f929e2205e95511c769071817d0390180ec72c8e690bc76375e813715",
+  "directory": "Mesa_Turnip_driver_v26.0.0_-_R8",
+  "library": "vulkan.ad07xx.so",
+  "librarySize": 17159433
+}

@@ -1093,6 +1093,11 @@ void load_modules(const char *dir, const char **names, int n) {
     xmod_apply_all(mdir, 1);   // and the addresses of another module it keeps as data, over what relocate() wrote there
     __atomic_store_n(&dm_mods_ready, 1, __ATOMIC_RELEASE);   // hle_fpslock.c: its by-name scans read relocated data
     force_check();
+#if defined(__ANDROID__)
+    // All imports and data pointers are relocated; no guest code has run.
+    // Game-owned runtimes must validate builds/bytes and restore executable permissions.
+    { extern void dm_game_loaded(void) __attribute__((weak)); if (dm_game_loaded) dm_game_loaded(); }
+#endif
     preload_nros(dir, nros);   // mapped now, relocated when the game loads them (hle_ro.c)
     { void hlecount_seal(void); hlecount_seal(); }   // DM_HLECOUNT: relocation done, seal the counting stub pages as read-only executable
     if (getenv("DM_SYMCHECK")) LOG("DM_SYMCHECK: %lu symbol lookups at load time, hash and linear disagree %lu", g_symchk_n, g_symchk_bad);

@@ -61,7 +61,7 @@ final class ExitWatch {
     /** GameActivity.onCreate, first: the handler; fresh: a new run starts (not a screen created again, not one restored into a new process), so the record is new */
     static void game(Context c, String id, String name, boolean fresh) {
         recordFile = record(c);
-        logDir = LogProvider.dir(c);
+        logDir = LogProvider.dir(c, id);
         runId = id; runName = name;
         Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         if (!(prev instanceof OnCrash)) Thread.setDefaultUncaughtExceptionHandler(new OnCrash(prev));
@@ -153,8 +153,7 @@ final class ExitWatch {
     static File logOf(Context c, Map<String, String> rec) {
         String n = rec.get("log");
         if (n == null || n.contains("/")) return null;
-        File f = new File(LogProvider.dir(c), n);
-        return f.isFile() ? f : null;
+        return LogProvider.find(c, n);
     }
 
     static String tail(File log, int bytes) {

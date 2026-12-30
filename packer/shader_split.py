@@ -40,6 +40,7 @@
 #       its .nushdb entries), see the DRPF branch of scan_file_in and drp.py   PEANUTS(upstream-candidate)
 #   · .tfxo (Silicon Studio's YEBIS post effects, Pokémon Sword): control sections each followed by its code area, in a zlib stream in main, see tfxo_streams and tfxo_shaders
 #   · control sections loose in main, in no GLSLC output or BNSH file (Advance Wars 1+2: Re-Boot Camp's Bink 2 shaders): paired with their code areas by data records or adjacency, see raw_shaders
+#   · a control section with its code area right after it, in a RomFS file of a container no reader above knows (Yomawari 3: 14 programs in the .fad files of Data/Anime), see adjacent_programs
 #   · SNVN (Retro Studios, Donkey Kong Country: Tropical Freeze, Metroid Prime Remastered): zlib program records in the SNVN chunks of MaterialArchive.arc, of the MTRL resources in its
 #       .pak archives and of the startup material archive LZSS-compressed in main, see rfrm_shaders and retro_main_forms
 #   · REDengine 3 (The Witcher 3): GLSLC outputs in RDHS material caches and FZLC static caches, see rdhs_shaders and fzlc_shaders   PEANUTS(upstream-candidate): nxnative a4c82979
@@ -674,6 +675,46 @@ def vfs3_members(f, label):
             data = dec.decompress(frame, raw + 1)
             if not dec.eof or len(data) != raw: red(f'{label}/{name}: VFS3 decompressed size mismatch')
         yield name, data
+
+
+def vfs3_uncompressed_members(f, label):
+    """PEANUTS: VFS3 v16 archive without chunk/dictionary tables (Shadows of the Damned: Hella Remastered, fishgame/data.vfs):
+    header {b'VFS3', u32 version=16, u32 nd}, nd*28 directory records, u32 nf, nf*40 file records (<QQQIIIhh>),
+    <3Q> (chunks=0, dicts=0, names_off), 16-byte aligned payload base, UTF-16LE NUL-terminated file and directory names at names_off.
+    Yields (name, data) for UE3 shader/package members (.bin, .xxx, .upk, skipping Coalesced_*)."""
+    import io
+    size = f.seek(0, 2); f.seek(0)
+    hdr = f.read(12)
+    if len(hdr) != 12 or hdr[:8] != b'VFS3\x10\0\0\0': red(f'{label}: unsupported VFS3 header')
+    nd = struct.unpack_from('<I', hdr, 8)[0]
+    f.seek(12 + 28 * nd)
+    nf_b = f.read(4)
+    if len(nf_b) != 4: red(f'{label}: truncated VFS3 file count')
+    nf = struct.unpack('<I', nf_b)[0]
+    records = f.read(40 * nf)
+    if len(records) != 40 * nf: red(f'{label}: truncated VFS3 file records')
+    chunks, dictionaries, names = struct.unpack('<3Q', f.read(24))
+    base = (f.tell() + 15) & ~15
+    if chunks != 0 or dictionaries != 0 or not base <= names <= size:
+        red(f'{label}: unsupported VFS3 layout (chunks={chunks:#x}, dicts={dictionaries:#x}, names={names:#x})')
+    f.seek(names); sio = io.BytesIO(f.read(size - names))
+    fc = struct.unpack('<I', sio.read(4))[0]
+    if fc != nf: red(f'{label}: VFS3 UTF-16 file name count mismatch ({fc} != {nf})')
+    fnames = []
+    for _ in range(nf):
+        buf = bytearray()
+        while True:
+            ch = sio.read(2)
+            if len(ch) < 2 or ch == b'\x00\x00': break
+            buf.extend(ch)
+        fnames.append(buf.decode('utf-16-le'))
+    for off, stored, raw, _, fid, parent, codec, did in struct.iter_unpack('<QQQIIIhh', records):
+        if fid >= nf or stored != raw or base + off + stored > names: continue
+        name = fnames[fid]
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in ('.bin', '.xxx', '.upk') or name.startswith('Coalesced_'): continue
+        f.seek(base + off)
+        yield name, f.read(stored)
 
 
 SNOWDROP_RECORD = rb'[\xc5\xc6]\x00\xcd\xab'
@@ -2807,6 +2848,12 @@ def raw_shaders(d, label, known=()):
                 if chosen: break
         if not chosen and not found: found = flush_code(d, label, c, nctl, n, ctl)   # PEANUTS(upstream-candidate): neither neighbour passes (flush_code)
         if not chosen and len(found) != 1: found = []   # both neighbours pass the checks, so which one the control section owns stays unknown
+        # PEANUTS(upstream-candidate): a code area right at the control section's end, not 16-byte aligned (Yomawari & Shin Yomawari's main: 47 programs), taken only
+        # when neither neighbour does, so a game whose programs the rules above already take keeps them
+        end = c + nctl
+        if not found and c not in code_of and end != neigh[0] and 0 <= end and end + n <= len(d) and CTL_MAGIC not in d[end:end + n]:
+            code = d[end:end + n]; st = glslc_stage(ctl, code)
+            if st and not check(label, st, ctl, code): found = [(st, code, end)]
         for st, code, k in found: out.append((f'{label}#RAW@{c:#x}', st, ctl, code)); taken += [(c, c + nctl), (k, k + n)]; why = None
         if why: print(f'[RED] {label} control section @{c:#x}: {why}; left out', flush=True)
     for c in raws:
@@ -3127,7 +3174,13 @@ UE3_TAG = bytes.fromhex('c1832a9e')   # an Unreal package's tag; Unreal Engine 3
 def ue3_package(head): return head[:4] == UE3_TAG and len(head) >= 8 and (0 < struct.unpack_from('<H', head, 4)[0] < 0x8000 or struct.unpack_from('<I', head, 4)[0] in (0x10000, 0x20000, 0x40000))
 
 def _ue3_block_decode(blk, u):
-    """Decode one UE3 compressed chunk block (zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    """Decode one UE3 compressed chunk block (zstd, zlib, LZ4 block as in BioShock Infinite, else Oodle)."""
+    if blk[:4] == ZSTD_MAGIC:
+        try:
+            dec = zstd_mod().ZstdDecompressor().decompress(blk, u + 1)
+            if len(dec) == u: return dec
+        except Exception:
+            pass
     if blk[:1] == b'\x78':
         try: return zlib.decompress(blk)
         except zlib.error: pass
@@ -3219,6 +3272,30 @@ def ue3_dnbc_direct(d, label, offsets):
         if not _dnbc_at(d, off, label, out) and d[off:off + 4] == DNBC_MAGIC: _ue3_dnbc_extract(d[off:min(len(d), off + 0x200000)], label, off, out)
     return out
 
+def ue3_zstd_glslc_shaders(d, label):
+    """PEANUTS: UE3 shader caches storing each shader as a Zstd-compressed GLSLCgpuCodeHeader (0x11c bytes) followed by
+    its NVN control section (+0x11c, length at +0x34) and Maxwell code area (+0x11c + u32@+0x3c, length at +0x38)
+    (Shadows of the Damned: Hella Remastered GlobalShaderCache-GLSLC.bin and .xxx packages)."""
+    if ZSTD_MAGIC not in d: return []
+    z = zstd_mod()
+    out, pos = [], 0
+    while (o := d.find(ZSTD_MAGIC, pos)) >= 0:
+        pos = o + 4
+        try: raw = z.ZstdDecompressor().decompress(d[o:o + 0x40000])
+        except Exception: continue
+        if len(raw) < 0x11c + 0x760 or raw[0x11c:0x120] != CTL_MAGIC: continue
+        ctl_len, code_len, code_rel = struct.unpack_from('<3I', raw, 0x34)
+        c = 0x11c; a = c + code_rel
+        if not (0x760 <= ctl_len <= 0x10000 and code_len >= 0x40 and a + code_len <= len(raw)): continue
+        if raw[a:a + 4] not in (GFX_MAGIC, CS_MAGIC): continue
+        ctl, code = raw[c:c + ctl_len], raw[a:a + code_len]
+        st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code)
+        if not st: continue
+        why = check(label, st, ctl, code)
+        if why: red(f'{label}: Zstd GLSLC shader at {o:#x} ({st}): {why}')
+        out.append((f'{label}#UE3Z@{o:x}', st, ctl, code))
+    return out
+
 def ue3_shaders(d, label):
     """Shader records of an Unreal Engine 3 game's shader caches (Batman: Arkham Knight: GlobalShaderCache-Switch.bin, 'BMSG', 1,847 shaders; CombinedShaderCache-Switch.xxx, a package holding
     22,874 once its chunks are decoded, ue3_body; none of 68 other packages sampled holds any; BioShock Infinite: LZ4-compressed DNBC blocks in GlobalShaderCache-NX.bin and .xxx packages):
@@ -3228,6 +3305,9 @@ def ue3_shaders(d, label):
     if DNBC_MAGIC in d:
         dnbc = ue3_dnbc_shaders(d, label)
         if dnbc: return dnbc
+    if ZSTD_MAGIC in d:
+        zg = ue3_zstd_glslc_shaders(d, label)
+        if zg: return zg
     out = []
     for m in re.finditer(re.escape(CTL_MAGIC), d):
         c = m.start()
@@ -3812,6 +3892,72 @@ def unsized(d, where):
     print(f'[RED] {where}: a size-prefixed frame that did not open ({why}): the file is read as it is', flush=True)   # a container that stays closed holds its shaders unread
     return d
 
+def nxzr(d, where):
+    """Zstd-chunked container (magic 'NXZR', version 1; used by DM_ROMFS_ZSTD and Virtual Programming's eON): header {magic, u32 ver, u64 raw_size, u32 chunk_size,
+    u32 nchunks, u64 reserved}, then (nchunks + 1) u64 absolute offsets bounding nchunks frames (Zstd-compressed or stored raw when incompressible). Returns the concatenated decoded bytes, or logs [RED] and returns d on error."""
+    if len(d) < 0x20: return d
+    magic, ver, raw_size, _chunk_size, nchunks, _pad = struct.unpack_from('<4sIQIIQ', d, 0)
+    if magic != b'NXZR' or ver != 1 or nchunks == 0:
+        print(f'[RED] {where}: unsupported NXZR header (ver={ver}, chunks={nchunks}): the file is read as it is', flush=True)
+        return d
+    tbl_end = 0x20 + (nchunks + 1) * 8
+    if tbl_end > len(d):
+        print(f'[RED] {where}: truncated NXZR offset table ({nchunks} chunks): the file is read as it is', flush=True)
+        return d
+    offs = struct.unpack_from(f'<{nchunks + 1}Q', d, 0x20)
+    zstd = zstd_mod()
+    out = bytearray()
+    try:
+        for i in range(nchunks):
+            s, e = offs[i], offs[i + 1]
+            if s < tbl_end or e < s or e > len(d):
+                raise ValueError(f'chunk {i} bounds [{s:#x}, {e:#x}) outside [{tbl_end:#x}, {len(d):#x}]')
+            chunk = d[s:e]
+            out += zstd.decompress(chunk) if chunk[:4] == ZSTD_MAGIC else chunk
+    except (MemoryError, ImportError): raise
+    except Exception as e:
+        print(f'[RED] {where}: NXZR chunk did not open ({e}): the file is read as it is', flush=True)
+        return d
+    if len(out) != raw_size:
+        print(f'[RED] {where}: NXZR size header says {raw_size} bytes, decoded {len(out)}: the file is read as it is', flush=True)
+        return d
+    return bytes(out)
+
+def gdat_shaders(d, label):
+    """Square Enix GDAT archive (magic 'GDAT', World of Final Fantasy Maxima's GxArchivedFile*.dat): {magic, u32 count, {u32 off, u32 size}[count]}.
+    Holds raw GLSLC outputs (magic 0x19866891) and BILZ-compressed shader blobs ('\\0bsp', '\\0bsv', '\\0kps', zlib payload at +0x90) whose shaders are {u32 ctl_size, u32 code_size, ctl, code}."""
+    if len(d) < 8 or d[:4] != b'GDAT': return []
+    cnt = struct.unpack_from('<I', d, 4)[0]
+    tbl_end = 8 + cnt * 8
+    if tbl_end > len(d): return []
+    out = []
+    for i in range(cnt):
+        off, sz = struct.unpack_from('<II', d, 8 + i * 8)
+        if off < tbl_end or off + sz > len(d): continue
+        e = d[off:off + sz]
+        m = e[:4]
+        if m == b'\x91\x68\x86\x19':
+            out += glslc_shaders(e, f'{label}#GDAT[{i}]', need=False)
+        elif m in (b'\x00bsp', b'\x00bsv', b'\x00kps') and len(e) >= 0x92 and e[0x80:0x84] == b'BILZ':
+            try: dec = zlib.decompress(e[0x90:])
+            except zlib.error: continue
+            pos = 0
+            while True:
+                c = dec.find(CTL_MAGIC, pos)
+                if c < 0: break
+                if c >= 8:
+                    csz, ksz = struct.unpack_from('<II', dec, c - 8)
+                    if c + csz + ksz <= len(dec) and csz >= 0x24 and ksz >= 0x30:
+                        ctl, code = dec[c:c + csz], dec[c + csz:c + csz + ksz]
+                        st = glslc_stage(ctl, code)
+                        where = f'{label}#GDAT[{i}]@{c:#x}'
+                        if st and not check(where, st, ctl, code):
+                            out.append((where, st, ctl, code))
+                            pos = c + csz + ksz
+                            continue
+                pos = c + 4
+    return out
+
 def chained(d):
     """PEANUTS(upstream-candidate): Big Ant Studios' RomFS files (Tiebreak: Official Game of the ATP and WTA, 42,321 of its 54,867 files): a chain of chunks, each a 4-byte little-endian
     length that counts itself, then a zstd frame of at most 256 KiB decoded, or the chunk's bytes stored as they are (105 files have such chunks); the first chunk is a frame and the chain ends
@@ -3871,6 +4017,28 @@ def bigant_shaders(d, label):
         if why: print(f'[RED] {label} control @{c:#x}: {why}: left out', flush=True)
         else: out.append((f'{label}#BIGANT@{c:#x}', st, ctl, code))
     if out and len(out) != len(ctls): print(f'[RED] {label}: {len(out)} of its {len(ctls)} control sections paired with a code area', flush=True)
+    return out
+
+def adjacent_programs(d, label):
+    """A control section with its code area right after it, in a file whose container no reader here knows (Yomawari 3: the .fad animation containers of Data/Anime hold 14 programs,
+    each a 0x880-byte control section and the code area at the next 16 bytes; the title and menu effects draw with them, and without them the game asks for a vertex shader no library has).
+    A program is taken only when the code area at that place starts with a graphics or compute header, both lengths agree (check) and the stage is in its SPH, so bytes that merely
+    look like a control magic are left out"""
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), d):
+        c = m.start()
+        if c & 3 or c + 0x708 > len(d): continue
+        nctl = struct.unpack_from('<I', d, c + 0x20)[0]
+        if not 0x760 <= nctl: continue
+        ncode = struct.unpack_from('<I', d, c + 0x704)[0]
+        if ncode < 0x34: continue
+        found = None
+        for a in ((c + nctl + 15) & ~15, c + nctl):   # PEANUTS(upstream-candidate): also at the control section's end, not 16-byte aligned (Yomawari & Shin Yomawari's NROs)
+            if a + 4 > len(d) or d[a:a + 4] not in (GFX_MAGIC, CS_MAGIC) or a + ncode > len(d): continue
+            ctl, code = d[c:c + nctl], d[a:a + ncode]
+            st = sph_stage(code)
+            if st and not check(label, st, ctl, code): found = (st, ctl, code); break
+        if found: out.append((f'{label}#ADJ@{c:#x}', *found))
     return out
 
 def unity_program(code, where, stage=None):
@@ -4028,8 +4196,27 @@ NEST = 16   # archives in archives scan_blob opens (SARC, PlatinumGames' DAT): r
             # each counted by what it takes up in its archive, and left[1], what its Yaz0 members expand to. Counting a Yaz0 member by what it expands to in the first budget paid twice
             # for the same bytes, once for the member and once for its members (GitHub issue #640: Mario Kart 8 Deluxe's UI/<lang>/race.sarc, 204 KB, holds one layout archive
             # that expands 9 times, which then added up to 18 times the file)
+def vpak_shaders(d, label):
+    """Konami VPAK (Metal Gear Solid 4: Guns of the Patriots, Master Collection): each entry is one NVN program, its code area immediately before its control section.
+    The container's own entry table is not needed: control +0x20 is the control length and +0x704 the code length, and the code area starts that many bytes before the control.
+    Every control magic in both shipped packs pairs this way (27,028 + 74,482 programs); a match that does not is a false positive and is left out."""
+    out = []
+    for m in re.finditer(re.escape(CTL_MAGIC), d):
+        c = m.start()
+        if c + 0x708 > len(d): continue
+        nctl, n = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+        if n < 0x20 or n > c or nctl < 0x20 or c + nctl > len(d): continue
+        code = d[c - n:c]
+        if code[:4] != GFX_MAGIC: continue
+        ctl = d[c:c + nctl]
+        st = sph_stage(code)
+        if not st or check(label, st, ctl, code): continue
+        out.append((f'{label}#VPAK@{c:#x}', st, ctl, code))
+    return out
+
 def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
+    if d[:4] == b'VPAK': out.extend(vpak_shaders(d, label)); return   # Konami VPAK (MGS4 Master Collection)
     had = len(out)   # the shaders found before this blob: bigant_shaders reads it only when no reader below found one in it (the standalone SLCT scan included)
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
@@ -4087,6 +4274,17 @@ def scan_blob(d, label, out, depth=0, left=None):
         if m.start() + 0x20 > len(d): continue   # too near the end for a BNSH header
         size = struct.unpack_from('<I', d, m.start() + 0x1c)[0]
         if m.start() + size <= len(d) and d[m.start() + 0x60:m.start() + 0x64] == b'grsc': out.extend(bnsh_shaders(d, m.start(), label))
+    if b'NSGZ    ' in d:   # SEGA CANVAS Engine (Valkyria Chronicles 4 .HSG): 'NSGZ    ' + u32 gzip_len + u32 0 + gzip(BNSH)
+        pos = 0
+        while (idx := d.find(b'NSGZ    ', pos)) >= 0:
+            if idx + 16 > len(d): break
+            sz = struct.unpack_from('<I', d, idx + 8)[0]
+            if sz < 18 or idx + 16 + sz > len(d): pos = idx + 8; continue
+            try: dec = zlib.decompress(d[idx + 16:idx + 16 + sz], 16 + zlib.MAX_WBITS)
+            except zlib.error: pos = idx + 8; continue
+            if dec[:8] == b'BNSH\0\0\0\0' and len(dec) >= 0x64 and dec[0x60:0x64] == b'grsc':
+                out.extend(bnsh_shaders(dec, 0, f'{label}#NSGZ@{idx:#x}'))
+            pos = idx + 16 + sz
     if MGFX in d: out.extend(mgfx_shaders(d, label))
     if NEEDLE in d: out.extend(needle_shaders(d, label))
     if SUMO_NX in d or NVNSH in d: out.extend(sumo_shaders(d, label))
@@ -4096,6 +4294,9 @@ def scan_blob(d, label, out, depth=0, left=None):
     # Never an Unreal pak: its shaders are read from the pak itself (uepak.py), and in Biomutant's update pak this reader paired one of 4,355 control sections and the split stopped
     # Never a blob carrying HCPS containers (#2644): in Xenoblade DE's oj050007.wimdo it paired 1 of 56 HCPS control sections
     if len(out) == had and not label.startswith('main') and not ue_pak_footer(d) and CTL_MAGIC in d and b'BNSH\0\0\0\0' not in d and b'\x91\x68\x86\x19' not in d and not hcps_slct_spans(d): out.extend(bigant_shaders(d, label))
+    # PEANUTS(upstream-candidate): a control section and the code area right after it, in a container no reader above knows (Yomawari 3's .fad animations): the same strict pass, after
+    # the readers above and never in main, whose raw_shaders has the code evidence
+    if len(out) == had and not label.startswith('main') and not ue_pak_footer(d) and CTL_MAGIC in d: out.extend(adjacent_programs(d, label))
 
 def group(label):
     """source group (second half of the package file name)"""
@@ -4117,11 +4318,11 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each; Big Ant's blob pairs its vertex and pixel shaders only per draw (AO Tennis 2: 178 vertex, 1,815 pixel, no pair table).
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#ADJ@', '#BIGANT@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
-# (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
-# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); and the tags shader_readers.py's readers declare (SINGLE_STAGE)
+# (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); Sumo's Ninty_NX descriptors and NVNsh records, one stage
+# each (Team Sonic Racing: 2,116 vertex and 2,399 pixel programs, sumo_shaders); control sections with their code area right after them in another container (adjacent_programs, Yomawari 3's .fad animations); and the tags shader_readers.py's readers declare (SINGLE_STAGE)
 def separable_pairs(keys):
     """Single-stage programs (13 Sentinels: each GLSLC output becomes a program with one stage, and BindProgram's stage bits combine vertex and pixel programs per draw; Unreal combines its shaders per draw
     from the pipeline state) have their real pairs only at draw time. vs_pad uses only the union of the locations the paired pixel shaders read, so every single-stage vertex shader is paired with
@@ -4692,6 +4893,10 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         try: pairs = unity_shaders(d, '/' + rel, found, trees if not TREES else dict(TREES))
         except unityfs.NoTree: return rel, {}, set(), 'defer'
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
+    elif d[:4] == b'VPAK':
+        scan_blob(d, '/' + rel, found)
+    elif d[:4] == b'GDAT':
+        found += gdat_shaders(d, '/' + rel)
     elif b'BNSH\0\0\0\0' not in d and b'BAHS' not in d and d[:4] != b'MSHD' and d[:4] != b'NDSR' and d[:4] != b'NARC' and d[:4] != b'NDVE' and not (d[:4] == b'SARC' and b'Yaz0' in d) and b'\x91\x68\x86\x19' not in d and MGFX not in d and NEEDLE not in d and d[:8] not in PACX4_ROOTS and d[:8] != SUMO_MUX and SUMO_NX not in d and NVNSH not in d and not (CTL_MAGIC in d and GFX_MAGIC in d): return rel, {}, set(), {}   # a SARC may hold Yaz0 members, a NARC packed ones (cra.undo). PEANUTS(upstream-candidate): loose control sections with code areas (Big Ant's shader blob, bigant_shaders)
     else:
         scan_blob(d, '/' + rel, found)
@@ -4715,6 +4920,7 @@ def plain_blob(path, rel, head):
     if d[:4] in (b'HCPS', b'xbc1', b'DRSM') or d[:8] == b'cmp\0zlib': return d, 'monolith'
     if d[:4] == b'RYHP' or d[8:12] == GFX_MAGIC: return d, 'phyre'
     if head[:4] != ZSTD_MAGIC and head[4:8] in (ZSTD_MAGIC, LZ4_FRAME_MAGIC): d = unsized(d, '/' + rel)
+    if d[:4] == b'NXZR': d = nxzr(d, '/' + rel)
     if d[:4] == b'Yaz0': d = yaz0(d, '/' + rel)
     return d, None
 

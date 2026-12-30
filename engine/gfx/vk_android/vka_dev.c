@@ -505,6 +505,13 @@ int vka_init(void) {
     // a guest Vulkan game makes its own device. A host one would start the NVN present thread (vka_present_init), which keeps the window from the guest's
     // surface: the game then finds no queue family that can present and gives vkCreateDevice VK_QUEUE_FAMILY_IGNORED. Startup's pipeline prewarm asks first.
     if (!g_state && vka_guest_enabled()) { VLOG("host Vulkan device: none, the game draws with its own (DM_GUEST_VULKAN)"); __atomic_store_n(&g_state, -1, __ATOMIC_RELEASE); }
+    // PEANUTS: a game that draws with OpenGL alone (main imports eglGetDisplay and no nvnBootstrapLoader: it cannot make an NVN draw) needs no host device:
+    // its EGL window surface (vka_gl.c eglCreateWindowSurface) presents through the system's EGL, and a present thread here would keep the window from it.
+    // loader.c has the modules' imports by the first vka_init (after the modules load, before guest startup). Digimon Story and this game are such titles.
+    if (!g_state && dm_game_imports("eglGetDisplay") && !dm_game_imports("nvnBootstrapLoader")) {
+        VLOG("host Vulkan device: none, the game draws with OpenGL through EGL (no nvnBootstrapLoader): its window surface presents through the system's EGL");
+        __atomic_store_n(&g_state, -1, __ATOMIC_RELEASE);
+    }
     // With the host's FPCR: the driver compiles at device creation, and the threads it makes here inherit this thread's FPCR (often a game thread's)
     if (!g_state) { uint64_t f = vka_fp_host(NULL); __atomic_store_n(&g_state, init_once() ? 1 : -1, __ATOMIC_RELEASE); vka_fp_back(f); }
     pthread_mutex_unlock(&g_init_mu);
@@ -1208,7 +1215,7 @@ void vka_up_stats(uint64_t *batches, uint64_t *waits, double *wait_ms) { if (bat
 // decides between its 20 and 30 fps: in one live session (CPU capped at 2.23 GHz) 85 % of the frames at 30 fps with the floor at 100, 0-16 % at 70 or with the
 // driver's governor. The cost is power while a frame's GPU work runs; a lower floor or 0 gives it back
 // A hint is the queue's state until changed; the kernel takes the highest of all queues' floors
-// DM_VK_GPU_FLOOR_AUTO=1 (live; default 0 = the fixed floor): the floor follows what the frame needs, between 0 and DM_VK_GPU_FLOOR. Each frame's span from the start of the replay's
+// DM_VK_GPU_FLOOR_AUTO=1 (live; default): the floor follows what the frame needs, between 0 and DM_VK_GPU_FLOOR; 0 requests a fixed floor. Each frame's span from the start of the replay's
 // recording of its first submission to the GPU end of its last (vka_exec.c, vka_floor_span: recording plus the GPU tail) is held against the period the frame aims at: the game's
 // shortest period (vka_floor_period_ns), not the period it presents at now. Over the last 30 frames: the 90th percentile within 2 ms of the period raises the floor a step (within
 // 0.5 ms: to DM_VK_GPU_FLOOR at once); more than 5 ms below it (DM_VK_GPU_FLOOR_LO; raise: DM_VK_GPU_FLOOR_HI, 2 ms) for 60 frames since the last change lowers it a step. Steps of 25 %

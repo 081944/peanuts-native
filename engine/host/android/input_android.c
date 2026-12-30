@@ -24,7 +24,7 @@ static pad_slots g_slots;
 static int g_labelled[DM_PLAYERS];
 static nxin_pad g_pad[DM_PLAYERS];
 static float g_dz = -1, g_adz_l = -1, g_adz_r = -1;
-static nxin_touch g_touch; static int g_touch_init;
+static nxin_touch g_touch, g_sub_touch; static int g_touch_init;
 static uint64_t g_shake_btn;
 static pad_motion_cal g_pm_cal[DM_PLAYERS];   // each controller's rest offset of the gyro (pad_motion.h), under g_mu
 static int g_pm_log[DM_PLAYERS];
@@ -45,7 +45,15 @@ static void known_set(int device, const char *name, int labelled) {   // under g
 }
 static int known_of(int device) { for (int i = 0; i < 32; i++) if (g_known[i].name[0] && g_known[i].device == device) return i; return -1; }
 
-static void touch_once(void) { if (!g_touch_init) { nxin_touch_init(&g_touch); g_touch_init = 1; } }
+static void touch_once(void) {
+    if (!g_touch_init) {
+        nxin_touch_init(&g_touch);
+        nxin_touch_init(&g_sub_touch);
+        g_sub_touch.enabled = false;
+        g_sub_touch.gx = 0; g_sub_touch.gy = 0; g_sub_touch.gw = 1; g_sub_touch.gh = 1;
+        g_touch_init = 1;
+    }
+}
 static const void *owner(int device) { return (const void *)(intptr_t)((int64_t)device + 0x100000000ll); }   // never NULL, even for device 0
 // Each controller's own setup (the launcher's Controllers page, nxhost_input_device_setup): its button map and sticks, by Android device id, set before or after it
 // connects and live while it plays. A controller without one takes DM_PAD_MAP and the dead zone every pad takes. A device that goes forgets it (the launcher sends it again)
@@ -94,6 +102,7 @@ static void publish_touch_pad(void) {   // under g_mu
 static void publish_fingers(void) {   // under g_mu
     _Static_assert(sizeof(nxin_finger) == sizeof(dm_touch), "finger layout");
     dm_touch t[16]; int n = nxin_touch_fingers(&g_touch, (nxin_finger *)t, 16);
+    if (n < 16) n += nxin_touch_fingers(&g_sub_touch, (nxin_finger *)(t + n), 16 - n);
     dm_touch_set(t, n);
 }
 static nxin_map g_map; static int g_map_on = -1;   // DM_PAD_MAP (the launcher's Button mapping), read once
@@ -325,6 +334,13 @@ void nxhost_touch_invert(int invert_right) {
     if (g_touch.invert != (invert_right & 3)) { g_touch.invert = invert_right & 3; g_feel_said = 0; publish_touch_pad(); }
     pthread_mutex_unlock(&g_mu);
 }
+void nxhost_input_sub_touch(int action, int id, float x, float y) {
+    pthread_mutex_lock(&g_mu); touch_once();
+    if (g_held) { pthread_mutex_unlock(&g_mu); return; }
+    int r = nxin_touch_event(&g_sub_touch, action, id, x, y);
+    if (r & 2) publish_fingers();
+    pthread_mutex_unlock(&g_mu);
+}
 void nxhost_touch_layout(float vw, float vh, float px, float py, float pw, float ph) {
     pthread_mutex_lock(&g_mu); touch_once();
     if (vw > 0 && vh > 0) { g_touch.sw = vw; g_touch.sh = vh; }
@@ -333,7 +349,9 @@ void nxhost_touch_layout(float vw, float vh, float px, float py, float pw, float
 }
 static void touch_release_all(void) {   // under g_mu
     if (!g_touch_init) return;
-    nxin_touch_event(&g_touch, AM_CANCEL, 0, 0, 0); publish_touch_pad(); publish_fingers();
+    nxin_touch_event(&g_touch, AM_CANCEL, 0, 0, 0);
+    nxin_touch_event(&g_sub_touch, AM_CANCEL, 0, 0, 0);
+    publish_touch_pad(); publish_fingers();
 }
 void nxhost_touch_controls_enable(bool on) {
     pthread_mutex_lock(&g_mu); touch_once();

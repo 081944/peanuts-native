@@ -27,6 +27,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Map;
 import dev.peanuts.Bridge;
+import dev.peanuts.NativeCompanion;
 
 /**
  * The companion page: CompanionPresentation shows it on the second display, CompanionScreen on the built-in one when Swap screens moved the game to the other
@@ -47,6 +48,7 @@ final class CompanionPage {
     private ByteBuffer pixels;
     private int pw, ph;   // the page's size
     private int pollTick;
+    private View nativePage;
 
     private final Context context;
     private final Window window;
@@ -88,6 +90,8 @@ final class CompanionPage {
                 } catch (RuntimeException e) { android.util.Log.w("peanuts", "companion: cannot watch brightness: " + e); }
             }
         }
+        nativePage = NativeCompanion.view(getContext());
+        if (nativePage != null) return nativePage;
         FrameLayout root = new FrameLayout(getContext());
         root.setBackgroundColor(Color.BLACK);
         if (beside) { surface = new PageSurface(getContext()); page = surface; }
@@ -116,10 +120,12 @@ final class CompanionPage {
     private boolean started;
 
     void start() {
+        if (nativePage instanceof NativeCompanion.Lifecycle) { ((NativeCompanion.Lifecycle) nativePage).start(); return; }
         if (!started) { started = true; if (showing++ == 0) { try { Bridge.present(true); } catch (UnsatisfiedLinkError ignored) { } } }
         poll();
     }
     void stop() {
+        if (nativePage instanceof NativeCompanion.Lifecycle) ((NativeCompanion.Lifecycle) nativePage).stop();
         if (started) { started = false; if (--showing == 0) { try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) { } } }
         ui.removeCallbacksAndMessages(null);
         if (brightnessObserver != null) { try { getContext().getContentResolver().unregisterContentObserver(brightnessObserver); } catch (RuntimeException ignored) { } brightnessObserver = null; }

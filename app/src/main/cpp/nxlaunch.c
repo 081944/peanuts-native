@@ -34,6 +34,8 @@ int nxhost_main(int argc, char **argv);
 void nxhost_env_changed(void);
 #pragma weak nxhost_input_env_changed
 #pragma weak nxhost_set_window
+#pragma weak nxhost_set_sub_window
+void nxhost_set_sub_window(ANativeWindow *w);
 #pragma weak nxhost_vk_selftest
 #pragma weak nxhost_prewarm_progress   // optional startup shader progress
 #pragma weak nxhost_prewarm_skip       // Play anyway on the Preparing shaders screen
@@ -44,6 +46,8 @@ void nxhost_prewarm_skip(void);
 #pragma weak nxhost_input_axes
 #pragma weak nxhost_input_motion
 #pragma weak nxhost_input_touch
+#pragma weak nxhost_input_sub_touch
+void nxhost_input_sub_touch(int action, int id, float x, float y);
 #pragma weak nxhost_input_touch2
 #pragma weak nxhost_touch_tune
 #pragma weak nxhost_touch_invert
@@ -352,6 +356,7 @@ JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_ctrlButton(JNIEnv *env, jclas
 // A surface can arrive while the readiness dialog is still up, before Native.start opens the log file and applies env.txt / env-<id>.txt (DM_VK_DRIVER, DM_VK_GPL,
 // DM_VK_MESH, DM_VK_VALIDATE, ...). Hold the window here and hand it to nxhost_set_window only once Native.start has set the environment
 static ANativeWindow *g_window;
+static ANativeWindow *g_sub_window;
 static pthread_mutex_t g_win_mu = PTHREAD_MUTEX_INITIALIZER;
 static int g_win_ready;
 // a start line into the run log with every device address as <lan> (a Peanuts Local join starts with DM_COOP=join:<address>:<port>; run logs
@@ -407,6 +412,7 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_start(JNIEnv *env, jclass cls
     pthread_mutex_lock(&g_win_mu);
     g_win_ready = 1;
     if (g_window && nxhost_set_window) nxhost_set_window(g_window);
+    if (g_sub_window && nxhost_set_sub_window) nxhost_set_sub_window(g_sub_window);
     pthread_mutex_unlock(&g_win_mu);
     exit_record_install(getenv("NX_EXIT_RECORD"));   // before the host thread: the host's crash handler (crash.c) takes this one as the handler before its own
     { const char *tc = getenv("DM_TEST_CRASH"); pthread_t ct; if (tc && !strcmp(tc, "native") && !pthread_create(&ct, NULL, test_crash_thread, NULL)) pthread_detach(ct); }
@@ -452,6 +458,15 @@ JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_setSurface(JNIEnv *env, jclas
     g_window = w;
     pthread_mutex_unlock(&g_win_mu);
 }
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_setSubSurface(JNIEnv *env, jclass cls, jobject surface) {
+    (void)cls;
+    ANativeWindow *w = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+    pthread_mutex_lock(&g_win_mu);
+    if (g_win_ready && nxhost_set_sub_window) nxhost_set_sub_window(w);
+    if (g_sub_window) ANativeWindow_release(g_sub_window);
+    g_sub_window = w;
+    pthread_mutex_unlock(&g_win_mu);
+}
 JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_hasInput(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_input_key != NULL; }
 JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_deviceAdded(JNIEnv *env, jclass cls, jint device, jstring name, jboolean labelled) {
     (void)cls; if (!nxhost_input_device_added) return -1;
@@ -474,6 +489,9 @@ JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_axes(JNIEnv *env, jclass 
 }
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_touch(JNIEnv *env, jclass cls, jint action, jint pointer, jfloat x, jfloat y) {
     (void)env; (void)cls; if (nxhost_input_touch) nxhost_input_touch(action, pointer, x, y);
+}
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_subTouch(JNIEnv *env, jclass cls, jint action, jint pointer, jfloat x, jfloat y) {
+    (void)env; (void)cls; if (nxhost_input_sub_touch) nxhost_input_sub_touch(action, pointer, x, y);
 }
 // With the contact's size (getTouchMajor / the view's height); an older host takes the touch without it
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_touch2(JNIEnv *env, jclass cls, jint action, jint pointer, jfloat x, jfloat y, jfloat size) {
@@ -830,3 +848,19 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_app_Native_skipStatus(JNIEnv *env, jc
 #pragma weak nxhost_warm_status
 int nxhost_warm_status(void);   // vka_exec.c
 JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_warmStatus(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_warm_status ? nxhost_warm_status() : -1; }
+// PEANUTS: optional live in-game costume picker hooks (implemented by a game's runtime_android.c when it supports live costume switching)
+#pragma weak nxhost_costume_count
+int nxhost_costume_count(void);
+#pragma weak nxhost_costume_name
+const char *nxhost_costume_name(int index);
+#pragma weak nxhost_costume_current
+int nxhost_costume_current(void);
+#pragma weak nxhost_costume_select
+int nxhost_costume_select(int index);
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_costumeCount(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_costume_count ? nxhost_costume_count() : 0; }
+JNIEXPORT jbyteArray JNICALL Java_dev_peanuts_app_Native_costumeNameUtf8(JNIEnv *env, jclass cls, jint index) {
+    (void)cls; const char *s = nxhost_costume_name ? nxhost_costume_name((int)index) : NULL;
+    return jbytes(env, s ? s : "");
+}
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_costumeCurrent(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_costume_current ? nxhost_costume_current() : 0; }
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_costumeSelect(JNIEnv *env, jclass cls, jint index) { (void)env; (void)cls; return nxhost_costume_select ? nxhost_costume_select((int)index) : -1; }

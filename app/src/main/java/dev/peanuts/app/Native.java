@@ -42,6 +42,9 @@ final class Native {
     /** The game screen's surface for the host (nxhost_set_window), null when it goes. */
     static native void setSurface(Surface surface);
 
+    /** PEANUTS: secondary display surface for live GPU sub-screen output (nxhost_set_sub_window). */
+    static native void setSubSurface(Surface surface);
+
     /** Whether this host takes input events (nxhost_input_*). */
     static native boolean hasInput();
 
@@ -61,6 +64,9 @@ final class Native {
 
     /** One pointer: MotionEvent.getActionMasked(), the pointer ID, the position divided by the view's width and height. */
     static native void touch(int action, int pointer, float x, float y);
+
+    /** PEANUTS: secondary display touch in normalized 0..1 sub-screen coordinates, bypassing virtual gamepad hit-testing. */
+    static native void subTouch(int action, int pointer, float x, float y);
 
     /** The same with the contact's size: MotionEvent.getTouchMajor divided by the view's height (0: none reported). An older host takes the touch without it. */
     static native void touch2(int action, int pointer, float x, float y, float size);
@@ -216,4 +222,10 @@ final class Native {
     static native void prewarmSkip();       // Play anyway: the preparing step stops where it is
     /** the "Preparing graphics" notice (vka_exec.c nxhost_warm_status; dev.peanuts.ui.WarmNotice): pipelines still being made while draws are skipped for them, 0 = none, -1 = this host cannot say */
     static native int warmStatus();
+    /** PEANUTS: optional live in-game costume picker hooks (runtime_android.c). costumeCount() == 0 when the game has none. */
+    static native int costumeCount();
+    private static native byte[] costumeNameUtf8(int index);
+    static String costumeName(int index) { byte[] b = costumeNameUtf8(index); return b == null || b.length == 0 ? "" : new String(b, java.nio.charset.StandardCharsets.UTF_8); }
+    static native int costumeCurrent();
+    static native int costumeSelect(int index);
 }

@@ -59,7 +59,7 @@ public final class Hud {
     private static final float[] frames = new float[WINDOW];
 
     @SuppressWarnings("deprecation")
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS); }
+    private static SharedPreferences prefs(Context c) { return dev.peanuts.app.RuntimePreferences.open(c, PREFS); }
 
     /** A line's switch. A line that had none of its own follows the one it came with until Custom sets it (HudSettings.PARENT: 1% low the graph's, the frame time the frame rate's) */
     static boolean item(Context c, String key) {
