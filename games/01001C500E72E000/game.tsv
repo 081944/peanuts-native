@@ -1,0 +1,39 @@
+# Game profile of DRAGON QUEST BUILDERS 2 (Switch, Asian release, update 1.7.3d = v327680).
+# Format: see dm/games/README.md
+# SDK 5.4.0 (NintendoSDK 5.4.0, NVN 5.4.0, Pia 5.11.3), NEX online. Modules main, subsdk0 (GLSLC), subsdk1 (NintendoSDK_movie) and sdk.
+# The shaders are compiled by the game with subsdk0's GLSLC at load; the whole outputs sit in LINKDATA.BIN (2,068) and main (33), and 3 more are
+# compiled at run time and were captured with DM_NVN_SHDUMP: 2,104 in all (compute 32, pixel 1,555, vertex 517), 516 variation pairs.
+# The RomFS is 82 files: LINKDATA.BIN/.IDX, sound (.g1l.nx) and movies (.mp4).
+
+# ---- Identity ----
+title_id	01001C500E72E000
+program_id	01001C500E72E000
+
+# ---- App ----
+name	DRAGON QUEST BUILDERS 2
+ipa	DragonQuestBuilders2.ipa
+app_category	public.app-category.role-playing-games
+
+# ---- Versions ----
+# only the merged 1.7.3d copy is extracted
+build	v327680	1.7.3d	main=1f3b609170937640db9d20ca38e579af	subsdk0=2fa6e9856f72565f0b1c0bdbcc2b2c22	subsdk1=2e8d3a967b3539eb77f50d1647380378	sdk=f7c7b7a90ecdc2d41c97508cc7236b8a
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	LINKDATA.BIN
+zip_store	.bin:.idx:.mp4:.nx
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon
+sys_resource	0x0
+
+# ---- Shader split ----
+shader_note	2,104 shaders, GLSLC outputs in LINKDATA.BIN and main, 3 captured at run time

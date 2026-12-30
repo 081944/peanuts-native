@@ -22,19 +22,28 @@ import java.util.List;
  * extras stay adb's (MainActivity.fromIntent).
  */
 public final class FrontendLaunch extends Activity {
+    private String launchVariant;
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (saved != null) { finish(); return; }   // recreated after it handed the game on
         Intent i = getIntent();
+        launchVariant = i.getStringExtra("variant");
         String tid = Frontend.titleId(i.getStringExtra("title_id"));
-        if (tid == null) tid = dev.peanuts.launch.FrontendFolder.titleIdOf(this, i);   // an entry of the Frontend folder (<name> [<title ID>].nutshell) starts as its title ID, as a shortcut (#475)
+        if (tid == null) {
+            tid = dev.peanuts.launch.FrontendFolder.titleIdOf(this, i);   // an entry of the Frontend folder (<name> [<title ID>].nutshell) starts as its title ID, as a shortcut (#475)
+            if (tid != null && (launchVariant == null || launchVariant.isEmpty())) launchVariant = nutshellVariant(i);
+        }
         Game pg = tid == null ? pickedGame(i) : null;   // a .nup used where it is, named by its document or by a path the app cannot open
         if (pg != null) { byGame(pg); return; }
         // PEANUTS begin: a pointer file (a custom Cocoon player, as Cocoon's .dpt for Vita) names the game in a few bytes, so a frontend can list a game whose
         // folder stays where it is: "[peanuts_title_id] <16 hex>" is a card on Home, "[peanuts_game] <path>" the game itself
         String path = tid == null ? pathOf(i) : null;
         String[] ptr = path == null ? null : pointer(new File(Frontend.normal(path)));
-        if (ptr != null && ptr[0] != null) tid = ptr[0];
+        if (ptr != null && ptr[0] != null) {
+            tid = ptr[0];
+            if (ptr.length > 2 && ptr[2] != null && (launchVariant == null || launchVariant.isEmpty())) launchVariant = ptr[2];
+        }
         // PEANUTS end
         if (!Environment.isExternalStorageManager() && !copiedGame(tid)) {   // a game copied into the app (GameCopy) needs no All files access
             dev.peanuts.ui.Toasts.makeText(this, "Turn on All files access for " + getString(R.string.app_name) + ", then start the game again.", Toast.LENGTH_LONG).show();
@@ -119,16 +128,26 @@ public final class FrontendLaunch extends Activity {
         return Frontend.pointer(new String(b, 0, n, java.nio.charset.StandardCharsets.UTF_8));
     }
 
+    private static boolean shadersPlayable(File packDir, String id) {
+        return Pack.libraryProblem(packDir, id) == null
+                || Pack.playableLibrary(packDir, id) != null
+                || Pack.legacyLibrary(packDir, id) != null;
+    }
+
     /**
      * The game's card when it can start now: its card (or a new one, saved, when its pack is found), a game this APK has, no save backup or restore working, a pack
      * that reads, is of this title and of this game build (PackCheck.blocking), has a RomFS for it and a playable shader library (this version's, or an older compatible one via Pack.playableLibrary). null: Home asks (launch)
      */
     private Game ready(File game, String id) {
+        return ready(game, id, null);
+    }
+
+    private Game ready(File game, String id, File hintPack) {
         if (Profile.missing(id, "This game") != null) return null;
         List<Game> list = Game.load(this);
         List<Integer> same = GameList.matches(list, id, game.getPath(), Game.key(game.getPath(), id), Game::key);   // its card: the same file (any spelling), or the same title and build
         Game card = same.isEmpty() ? null : list.get(same.get(0));
-        File packDir = card != null ? new File(card.packDir) : Folders.packFor(this, game, id);
+        File packDir = card != null ? new File(card.packDir) : hintPack != null ? hintPack : Folders.packFor(this, game, id);
         if (packDir == null || SaveUi.busy(id)) return null;
         Pack p;
         try {
@@ -138,7 +157,7 @@ public final class FrontendLaunch extends Activity {
         } catch (IOException e) {
             return null;
         }
-        if (PackCheck.blocking(this, p, game) != null || (Pack.libraryProblem(packDir, id) != null && Pack.playableLibrary(packDir, id) == null)) return null;
+        if (PackCheck.blocking(this, p, game) != null || !shadersPlayable(packDir, id)) return null;
         if (card != null) return card;
         Game g = new Game(id, p.name.isEmpty() ? id : p.name, game.getPath(), packDir.getPath());
         return Game.put(this, g);
@@ -150,7 +169,77 @@ public final class FrontendLaunch extends Activity {
             byGame(g);
             return;
         }
-        fail("No game with title ID " + tid + " is on Home. Add it in " + getString(R.string.app_name) + " first, or send the game's file instead.");
+        new Thread(() -> {
+            Game found = discoverByTitleId(tid);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (found != null) play(found);
+                else fail("No game with title ID " + tid + " is on Home. Add it in " + getString(R.string.app_name) + " first, or send the game's file instead.");
+            });
+        }, "nx-frontend").start();
+    }
+
+    /** Looks for a ready game with this title ID in configured game folders (and /sdcard/Games) when Home has not listed it yet. */
+    private Game discoverByTitleId(String tid) {
+        if (!Environment.isExternalStorageManager()) return null;
+        java.util.LinkedHashSet<File> roots = new java.util.LinkedHashSet<>();
+        for (String d : dev.peanuts.PeanutsPrefs.gameDirs(this)) roots.add(new File(d));
+        File def = new File("/sdcard/Games");
+        if (def.isDirectory()) roots.add(def);
+        for (File root : roots) {
+            File[] kids = root.listFiles();
+            if (kids == null) continue;
+            for (File sub : kids) {
+                if (!sub.isDirectory() || sub.getName().startsWith(".")) continue;
+                File packDir = findPackForTitle(sub, tid);
+                if (packDir == null) continue;
+                File game = findGameInFolder(sub, tid);
+                if (game == null) continue;
+                Game r = ready(game, tid, packDir);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    private static File findPackForTitle(File dir, String tid) {
+        File ap = new File(dir, "android-pack");
+        if (isPackFor(ap, tid)) return ap;
+        File[] workKids = new File(dir, tid + "-work").listFiles(File::isDirectory);
+        if (workKids != null) for (File k : workKids) if (isPackFor(k, tid)) return k;
+        return null;
+    }
+
+    private static boolean isPackFor(File dir, String tid) {
+        if (!new File(dir, "pack.tsv").isFile()) return false;
+        try { return Pack.read(dir).titleId.equalsIgnoreCase(tid); } catch (IOException e) { return false; }
+    }
+
+    private static File findGameInFolder(File dir, String tid) {
+        File[] kids = dir.listFiles();
+        if (kids != null) {
+            for (File f : kids) {
+                if (f.isFile() && Nup.isNup(f)) {
+                    try {
+                        String id = Pack.playableIdOf(f);
+                        if (tid.equalsIgnoreCase(id)) return f;
+                        for (String m : Pack.nupMembers(f)) if (tid.equalsIgnoreCase(m)) return f;
+                    } catch (IOException ignored) {}
+                }
+            }
+        }
+        if (Pack.npdmOf(dir) != null) {
+            try { if (tid.equalsIgnoreCase(Pack.playableIdOf(dir))) return dir; } catch (IOException ignored) {}
+        }
+        if (kids != null) {
+            for (File f : kids) {
+                if (!f.isDirectory() || f.getName().startsWith(".") || f.getName().equals("android-pack") || f.getName().endsWith("-work")) continue;
+                if (Pack.npdmOf(f) != null) {
+                    try { if (tid.equalsIgnoreCase(Pack.playableIdOf(f))) return f; } catch (IOException ignored) {}
+                }
+            }
+        }
+        return null;
     }
 
     /** A card on the list: played when it can start now, else Home shows it (its Play says what is missing: a lost .nup offers to pick it again) */
@@ -175,7 +264,7 @@ public final class FrontendLaunch extends Activity {
         if (modPack != null && !modPack.equals(g.packDir)) {
             java.io.File mp = new java.io.File(modPack);
             boolean refuse;
-            try { refuse = PackCheck.blocking(this, Pack.read(mp), new java.io.File(g.gameDir)) != null || Pack.libraryProblem(mp, g.titleId) != null; } catch (java.io.IOException e) { refuse = true; }
+            try { refuse = PackCheck.blocking(this, Pack.read(mp), new java.io.File(g.gameDir)) != null || !shadersPlayable(mp, g.titleId); } catch (java.io.IOException e) { refuse = true; }
             if (!refuse) pack = modPack;
             else notBuilt[0] = true;   // Home's Play asks, or says what is wrong with the pack
         }
@@ -183,6 +272,7 @@ public final class FrontendLaunch extends Activity {
 
         Intent play = new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", pack).putExtra("frontend", true);   // pack, not g.packDir
+        if (launchVariant != null && !launchVariant.isEmpty()) play.putExtra("variant", launchVariant);
         dev.peanuts.screens.Screens.startGame(this, play);   // Swap screens falls back to the current display if Android refuses the other one (#131)
         dev.peanuts.GameReturn.remember(this, g.titleId, g.name, g.gameDir, pack);   // the app's icon goes back to this game while it runs (GameReturn)
         finish();
@@ -194,6 +284,35 @@ public final class FrontendLaunch extends Activity {
         if (game != null) h.putExtra("frontend_game", game.getPath());
         startActivity(h);
         finish();
+    }
+
+    /** Reads optional 3rd line variant (e.g. yomawari / shin) from a .nutshell entry file or SAF URI. */
+    private String nutshellVariant(Intent i) {
+        String text = null;
+        String p = pathOf(i);
+        if (p != null) {
+            File f = new File(Frontend.normal(p));
+            if (f.isFile() && f.length() <= 512) {
+                try { text = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); } catch (IOException ignored) {}
+            }
+        }
+        if (text == null && i.getData() != null) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(i.getData())) {
+                if (in != null) {
+                    byte[] buf = new byte[512];
+                    int n = 0;
+                    for (int r; n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0; ) n += r;
+                    text = new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } catch (IOException | RuntimeException ignored) {}
+        }
+        if (text == null) return null;
+        String[] lines = text.split("\\r?\\n");
+        if (lines.length >= 3) {
+            String v = lines[2].trim();
+            if (!v.isEmpty() && v.matches("[A-Za-z0-9_-]+")) return v;
+        }
+        return null;
     }
 
     private void fail(String why) {

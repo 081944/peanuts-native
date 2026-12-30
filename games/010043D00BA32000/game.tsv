@@ -1,0 +1,45 @@
+# Game profile of Yomawari & Shin Yomawari (the two-game collection for Switch: one launcher, Nippon Ichi Software's Nmpl engine on NVN).
+# main is a launcher: it mounts rom:/nro/lua.nro and then loads the game the player picks at its menu from rom:/nro/yomawari.nro or
+# rom:/nro/shinYomawari.nro with nn::ro::LoadModule (the NRR rom:/.nrr/nx014.nrr registers the three modules), each with its data file
+# (ymwr1.dat, ymwr2.dat) mounted through Nmpl's file manager. README.md beside this file.
+# The files were surveyed with dm/games/profile_guess.py; every key is marked measured or guessed.
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	010043D00BA32000
+program_id	010043D00BA32000
+
+# ---- App ----
+name	Yomawari & Shin Yomawari
+ipa	Yomawari.nup
+app_category	public.app-category.adventure-games
+
+# ---- Versions ----
+# 1.0.1 is the patch content (010043D00BA32800, v65536) the collection ships; v0's modules were not surveyed.
+build	v65536	1.0.1	main=7456280065ba4067ae03f1a92c82c172	sdk=af7348498c7759b0f3f0396a8a36014c
+package	v65536
+shader_versions	v65536
+
+# ---- Files ----
+# load order as on Horizon: main, sdk (the collection has no subsdk); rtld is replaced by the host
+modules	main sdk
+romfs_marker	nro/yomawari.nro
+
+# ---- Variants ----
+# Each game as its own APK: the cut in patches.py VARIANT_CUTS passes a fixed choice to the launcher's titleMenu, so the menu is skipped and
+# that game is the one the pack loads. The plain pack keeps the menu (the test app shows the collection as it is).
+variant	yomawari	main	Yomawari
+variant	shin	main	Shin Yomawari
+
+# ---- Shader split (shader_split.py) ----
+shader_groups	/=romfs
+shader_note	Yomawari & Shin Yomawari shaders
+
+# ---- Memory ----
+# guess (profile_guess.py's rule): main imports nn::os::SetMemoryHeapSize, so it sets a heap of at most the pool − 64 MB; the NPDM declares no system resource,
+# so there is no virtual address memory. A 4 GB reserve: 256 MB in front, the alias region, the stack region and the heap region
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0

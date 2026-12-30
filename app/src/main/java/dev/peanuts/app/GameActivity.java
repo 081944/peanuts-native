@@ -530,6 +530,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // played from there): never the app's older save, or a new empty one, in its place
         if (testSave == null && chosen == null) { String why = AppStorage.saveFolderProblem(this, id); if (why != null) throw new IOException(why + " " + DefaultSaves.NOT_STARTED); }
         File dir = testSave != null ? new File(testSave) : chosen != null ? new File(chosen) : defaultSave(game, id);
+        if (testSave == null && chosen != null) {
+            String lv = getIntent().getStringExtra("variant");
+            if (lv != null && !lv.isEmpty() && new File(dir, lv).isDirectory()) dir = new File(dir, lv);
+        }
         // A picked save folder that is gone is never made again here: that would start a new empty save in its place (the launcher asks: the app's save, or pick it again)
         if (testSave == null && chosen != null && !dir.isDirectory()) throw new IOException(GameFile.saveGoneText(dir.getName()));
         // The save's lock first (kept while the game runs), then a restore (Restore saves…) or swap stopped part way is finished (SaveStore's journal, the host's
@@ -566,19 +570,29 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             String sf = dev.peanuts.PeanutsPrefs.saveDir(this);
             if (chosen == null && sf != null && !sf.isEmpty() && SaveStore.inside(dir, new File(sf)))
                 throw new IOException("The save folder " + dir + " in the saves folder cannot be used (" + e.getMessage() + "). " + DefaultSaves.NOT_STARTED);
-            saveNote = "save folder " + dir + " unusable (" + e.getMessage() + "), using the app's private folder";
-            saveHow = isEmpty(priv) ? "new" : "existing";
-            return mkdirs(priv);
+            throw new IOException("Cannot use save folder " + dir + ": " + e.getMessage(), e);
         }
     }
 
     /**
-     * The default save: the app's saves/&lt;id&gt;, after the one-time copy of the old default's save into it (SaveMigrate: checked file by file, under both saves'
-     * locks, never over a save the app has, the old folder only read). When the copy fails, this start plays the old folder, as before, and says so; the next start
-     * tries again. Once copied (Prefs.migratedFrom), the app's save is the game's for good. With a saves folder set in Settings › Library, "the app's save" is
-     * the game's folder there (AppStorage.save), and the old save goes straight into it
+     * Keep the default save with the game (GameFile.defaultSave) when no global Saves folder is set in Settings › Library;
+     * import an older save only if the destination is empty. When a global Saves folder is set, use AppStorage.save.
      */
-    private File defaultSave(File game, String id) {
+    private File defaultSave(File game, String id) throws IOException {
+        String sf = dev.peanuts.PeanutsPrefs.saveDir(this);
+        if (sf == null || sf.isEmpty()) {
+            File target = GameFile.defaultSave(game, id);
+            for (File old : new File[] {AppStorage.appSave(this, id), Prefs.oldSaveDefault(game, id)}) {
+                SaveMigrate.Result r = SaveMigrate.migrate(old, target);
+                if (r.state == SaveMigrate.State.FAILED)
+                    throw new IOException("Cannot copy the existing save from " + old + " to " + target + ": " + r.message);
+                if (r.state == SaveMigrate.State.COPIED) {
+                    saveNote = "copied once from " + old + " (" + r.copied.files + " files, " + SaveStore.size(r.copied.bytes) + ", checked); the original folder is kept";
+                    break;
+                }
+            }
+            return target;
+        }
         File app = AppStorage.save(this, id), old = Prefs.oldSaveDefault(game, id);
         if (Prefs.migratedFrom(this, id) != null) return app;
         SaveMigrate.Result r = SaveMigrate.migrate(old, app);
@@ -715,10 +729,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // Game resolution: the game's own setting, else the main screen's: the window size the host gives the game (window_fn), or the graphics scale and operation
         // mode that give that size (graphics_scale rows), as its profile says (Profile.resolutionEnv); nothing for a game with neither
         Profile prof = Profile.of(id);
+        { String gp = getIntent().getStringExtra("game"); GameDefaults.seed(this, id, gp != null ? new File(gp) : null); }
         ScreenMode.env(this, id, env);   // Console mode (DM_OPMODE) for a game whose Resolution does not set it
         ResScale.env(this, id, env);   // Resolution scale (DM_RES_SCALE) when it is not 1x
         dev.peanuts.companion.Companion.env(this, id, env);   // companions off (PN_COMPANION=off) when the title's Second screen is Off
+        { String subSpec = GameDefaults.subscreen(id); if (SubScreenDisplay.parseSize(subSpec) != null) env.add("DM_VK_SUBSCREEN=" + subSpec); }
         { String subSpec = AutoLaunch.subscreen(this); if (SubScreenDisplay.parseSize(subSpec) != null) env.add("DM_VK_SUBSCREEN=" + subSpec); }   // PEANUTS: live Vulkan sub-screen output
+        env.addAll(GameDefaults.extraEnv(id));
         env.addAll(AutoLaunch.extraEnv(this));   // PEANUTS: optional per-game host tuning env from peanuts-auto.json
         dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
         dev.peanuts.shaders.HostWatch.env(this, id, env);   // Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process
@@ -824,7 +841,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (variant != null) {   // Game settings › Aspect ratio: the pack's native-aspect modules (<pack>/<variant>/, loader.c) and the picture shown at that aspect
             env.add("DM_PATCH_VARIANT=" + variant);
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);
-        } else if (!aspectPlanOk) {   // aspect_plan rows that do not cover this pack's main build: the game as shipped, not a squeezed picture
+        } else {
+            String lv = getIntent().getStringExtra("variant");
+            if (fpsVariantAtStart == null && lv != null && !lv.isEmpty()) env.add("DM_PATCH_VARIANT=" + lv);
+        }
+        if (variant == null && !aspectPlanOk) {   // aspect_plan rows that do not cover this pack's main build: the game as shipped, not a squeezed picture
             shapeNote = "[nxlaunch] aspect ratio: the profile's aspect rows are for another game version; 16:9 kept";
         } else if (aspect != null && Profile.of(id) != null && Arrays.asList(Profile.of(id).cameraAspects.split(",")).contains(aspect)) {   // a shape the host's camera patch follows (game.tsv aspect rows): the picture at that shape, no variant
             env.add("DM_VK_PICTURE_ASPECT=" + aspect);

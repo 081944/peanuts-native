@@ -43,3 +43,4 @@ HANDOFF*.md
 ONDEVICE*.md
 STUTTER-TEST*.md
 *.internal.md
+.vscode/settings.json

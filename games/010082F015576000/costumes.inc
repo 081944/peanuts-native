@@ -1,0 +1,10 @@
+/* char_id, slot_type, mod_id, base_id, text_id, base_gmpk, mod_gmpk, display_name */
+FF_MOD(0, 0, 10, 0, 30000, "H_YRI_A.gmpk", "H_YRI_A.gmpk", "MOD 1 (H_YRI_A)")
+FF_MOD(0, 0, 11, 0, 30001, "H_YRI_A.gmpk", "H_YRI_M.gmpk", "MOD 2 (H_YRI_M)")
+FF_MOD(0, 0, 12, 0, 30002, "H_YRI_A.gmpk", "H_YRI_W.gmpk", "MOD 3 (H_YRI_W)")
+FF_MOD(1, 0,  4, 0, 30003, "H_REN_A.gmpk", "H_REN_A.gmpk", "MOD 1 (H_REN_A)")
+FF_MOD(1, 0,  5, 0, 30004, "H_REN_A.gmpk", "H_REN_B.gmpk", "MOD 2 (H_REN_B)")
+FF_MOD(2, 0,  9, 0, 30005, "H_MIU_A.gmpk", "H_MIU_A.gmpk", "MOD 1 (H_MIU_A)")
+FF_MOD(2, 0, 10, 0, 30006, "H_MIU_A.gmpk", "H_MIU_K.gmpk", "MOD 2 (H_MIU_K)")
+FF_MOD(0, 1, 16, 1, 30007, "I_ACS_A.gmpk", "I_ACS_A.gmpk", "MOD 1 (I_ACS_A)")
+FF_MOD(1, 1, 17, 4, 30008, "I_ACS_D.gmpk", "I_ACS_D.gmpk", "MOD 2 (I_ACS_D)")

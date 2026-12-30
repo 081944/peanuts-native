@@ -509,6 +509,11 @@ public final class Library {
         dev.peanuts.ctl.PcWatch.start(a);   // the PC link: ctl/pc.json read when it changes and when Home comes to the front (PcBar)
         l.render();
         preloadIcons(a);
+        if (PeanutsPrefs.gameDirs(a).isEmpty() && android.os.Environment.isExternalStorageManager() && !PeanutsPrefs.autoGameDirChecked(a)) {
+            PeanutsPrefs.autoGameDirChecked(a, true);
+            File def = new File("/sdcard/Games");
+            if (def.isDirectory()) PeanutsPrefs.gameDirs(a, Collections.singletonList(def.getPath()));
+        }
         if (!everScanned && !l.scanning && PeanutsPrefs.gameDir(a) != null) l.scan();
         if (!staleTimerStarted) { staleTimerStarted = true; UI.postDelayed(staleTick, STALE_TICK_MS); }
     }

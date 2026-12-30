@@ -17,6 +17,7 @@ nxGames.each { g ->
 def nxGenericHost = providers.gradleProperty('nxGenericHost').getOrElse(providers.gradleProperty('nxApp').getOrElse('') == 'peanuts' ? 'true' : 'false') == 'true'   // on by default for the Peanuts app; -PnxGenericHost=false gives one host per title
 // The mod libraries (app/host/CMakeLists.txt): one CMake target pn_mod_<name> per folder of engine/mods, packed beside libnxhost.so; the host opens one only for a gate it serves (engine/host/hle_mod.c)
 def nxModLibs = (file('../engine/mods').listFiles() ?: []).findAll { it.isDirectory() }.collect { "pn_mod_${it.name}".toString() }.sort()
+def nxRtLibs = (file('../games').listFiles() ?: []).findAll { new File(it, 'runtime_android.c').isFile() }.collect { "pn_rt_${it.name}".toString() }.sort()
 // -PnxApp=<suffix> builds another test app, dev.nxnative.android.<suffix> ("Peanuts Native <suffix>", or -PnxLabel), beside the test app: one game's bring-up (-PnxApp=mkw) installs
 // without replacing the test app other agents run. It is a test app (saves-test/), with its own files folder (Android/data/dev.nxnative.android.<suffix>/files: env.txt, logs)
 def nxApp = providers.gradleProperty('nxApp').getOrElse('')
@@ -487,7 +488,7 @@ def lockOf = { String key -> def f = new File(repo, 'packer/dmsh_chain.lock'); f
 android {
     namespace 'dev.peanuts.app'
     compileSdk 36
-    ndkVersion providers.gradleProperty('nxNdkVersion').getOrElse('28.2.13676358')
+    ndkVersion providers.gradleProperty('nxNdkVersion').getOrElse('29.0.14206865')
 
     defaultConfig {
         applicationId nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // nxAppId
@@ -542,7 +543,7 @@ android {
                 arguments "-DNX_ZEROFG=${nxZerofg ? 'ON' : 'OFF'}"
                 if (nxGenericHost) {
                     arguments '-DNX_GENERIC_HOST=ON', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
-                    targets(*(['nxhost', 'nxlaunch', 'nxadreno', 'hook_impl', 'main_hook'] + nxModLibs + (nxApp == 'peanuts' ? ['nximport', 'pntouch'] : [])))
+                    targets(*(['nxhost', 'nxlaunch', 'nxadreno', 'hook_impl', 'main_hook'] + nxModLibs + nxRtLibs + (nxApp == 'peanuts' ? ['nximport', 'pntouch'] : [])))
                 } else {
                     arguments "-DNX_GAMES=${nxGames.join(',')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', "-DNX_LSFG=${nxLsfg ? 'ON' : 'OFF'}"
                     // a host and its shim per game, then the custom GPU drivers' loader and hooks (DM_VK_DRIVER)
@@ -576,7 +577,7 @@ android {
         }
     }
     externalNativeBuild {
-        cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
+        cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.31.6' }
     }
     packaging {
         jniLibs { useLegacyPackaging false }   // stored uncompressed and 16 KB-aligned in the APK, mapped in place

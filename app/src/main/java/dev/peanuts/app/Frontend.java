@@ -129,8 +129,12 @@ final class Frontend {
         if (nl >= 0) t = t.substring(0, nl);
         t = t.trim();
         if (t.startsWith("[peanuts_title_id]")) {
-            String id = titleId(t.substring("[peanuts_title_id]".length()));
-            return id == null ? null : new String[] {id, null};
+            String rest = t.substring("[peanuts_title_id]".length()).trim();
+            String[] parts = rest.split("\\s+", 2);
+            String id = titleId(parts[0]);
+            if (id == null) return null;
+            String v = parts.length > 1 ? parts[1].trim() : null;
+            return v != null && !v.isEmpty() ? new String[] {id, null, v} : new String[] {id, null};
         }
         if (t.startsWith("[peanuts_game]")) {
             String p = t.substring("[peanuts_game]".length()).trim();

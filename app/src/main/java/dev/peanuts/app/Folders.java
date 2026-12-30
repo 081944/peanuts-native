@@ -163,6 +163,8 @@ final class Folders {
     private static File save(Context a, String titleId, String gameDir, String packDir) {
         String id = saveId(titleId, packDir), s = SavePick.picked(k -> Prefs.folder(a, k), titleId, id);
         if (s != null) return new File(s);
+        String sf = dev.peanuts.PeanutsPrefs.saveDir(a);
+        if (sf == null || sf.isEmpty()) return GameFile.defaultSave(new File(gameDir), id);
         File app = AppStorage.save(a, id), old = Prefs.oldSaveDefault(new File(gameDir), id);
         return Prefs.migratedFrom(a, id) == null && SaveMigrate.needed(old, app) ? old : app;
     }
@@ -203,6 +205,9 @@ final class Folders {
 
     /** The default save stays with the game across APK updates and uninstallations. */
     static String saveState(Context a, Game g, File save) {
+        String sf = dev.peanuts.PeanutsPrefs.saveDir(a);
+        if (sf == null || sf.isEmpty())
+            return " (default: with the game; kept when the app is updated or uninstalled). Back up saves puts copies in " + SaveUi.backups(g) + ".";
         File app = AppStorage.save(a, saveId(g));
         if (!SaveStore.same(save, app)) return " (default: your save from an earlier version, beside the game. The game's next start copies it into the app's storage, "
                 + app + ", and plays it from there; this folder is never changed)";

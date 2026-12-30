@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "switch_romfs": "../game-dumps/re6/updates/131072/romfs",
+  "pc_original": "../pc-mods/re6/YuanBan",
+  "pc_mods": {
+    "ada": "../pc-mods/re6/RE6NudeADABak",
+    "qipao": "../pc-mods/re6/QiPaoBai"
+  },
+  "work_root": "../game-dumps/01002A000CD48000-work/mod-port",
+  "texconv": "../game-dumps/01002A000CD48000-work/mod-port/tools/texconv.exe"
+}

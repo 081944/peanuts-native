@@ -24,5 +24,12 @@ shader_groups	/asset/=asset /voice/=voice /se/=se /vfx/=vfx /scene/=scene /scrip
 shader_note	Trails in the Sky 1st Chapter shaders
 baseline	1
 
-# PEANUTS: Turnip ends the D16 shadow pass after the shadow-cache stitch, the base edition's key (a key in vka_draw.c before)
+# Turnip ends the D16 shadow pass after the shadow-cache stitch, the base edition's key (a key in vka_draw.c before)
 d16_pass_end	e356305a9fe7e4de
+
+# ---- Android ----
+# PEANUTS: match sibling 01002C9022770000: segment GPU timestamps so dynamic resolution does not clamp to 800x450, and display pacing caps up to 60 fps
+fps_limit_present	1
+gpu_timestamps	segment
+# PEANUTS: prefer Turnip on Qualcomm Adreno (the system driver flickers and stalls vkQueuePresentKHR on Thor)
+recommend	driver.id=8	driver=18

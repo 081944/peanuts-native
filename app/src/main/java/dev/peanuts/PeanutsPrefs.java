@@ -535,6 +535,9 @@ public final class PeanutsPrefs {
     // (Removed: a dead, unread duplicate of the "second screen physical/off" pref - dev.peanuts.settings.CompanionSection.secondScreen() is the one
     // Companion.java actually reads, in its own SharedPreferences file ("peanuts", MODE_MULTI_PROCESS).)
 
+    public static boolean autoGameDirChecked(Context c) { return of(c).getBoolean("auto_game_dir_checked", false); }
+    public static void autoGameDirChecked(Context c, boolean done) { of(c).edit().putBoolean("auto_game_dir_checked", done).apply(); }
+
     private static void put(Context c, String k, String v) {
         SharedPreferences.Editor e = of(c).edit();
         if (v == null || v.isEmpty()) e.remove(k); else e.putString(k, v);
