@@ -526,7 +526,7 @@ static inline int fpl_parse(const char *spec, const char *build, struct fpl_rows
     if (!*f[4] || f[4][strspn(f[4], "0123456789")] || strlen(f[4]) > 10)
       return -1;
     unsigned long long scale = strtoull(f[4], NULL, 10);
-    if (kind == FPL_TICKS_U32 ? scale < 120 || scale > UINT32_MAX : scale != 0)
+    if (kind == FPL_TICKS_U32 ? scale < 120 || scale > UINT32_MAX : kind == FPL_FPS_F32 ? scale > 10 : scale != 0)
       return -1;
     r.scale = (uint32_t)scale;
     size_t wn = strlen(f[5]);

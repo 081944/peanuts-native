@@ -210,6 +210,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         immersive();
         if (!dev.peanuts.build.ShaderCapture.active(this)) {   // preparation is not a play session
             int[] sub = SubScreenDisplay.parseSize(AutoLaunch.subscreen(this));
+            if (sub == null) sub = SubScreenDisplay.parseSize(GameDefaults.subscreen(id));
             if (sub != null) SubScreenDisplay.start(this, sub[0], sub[1]);   // PEANUTS: live Vulkan sub-screen on Screen-2
             else dev.peanuts.companion.Companion.start(this, getIntent().getStringExtra("name"));   // the companion on the second display
             dev.peanuts.launch.RecentGames.touch(this, getIntent().getStringExtra("peanuts_list_id") != null ? getIntent().getStringExtra("peanuts_list_id") : id, getIntent().getStringExtra("name"));   // last-3-played dynamic shortcuts (LAUNCHERS.md), by the title ID the list holds (an edition's start: MainActivity.start)

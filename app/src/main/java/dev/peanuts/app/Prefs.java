@@ -175,6 +175,10 @@ public final class Prefs {
      *  else the last run's (hostRates); else, before a first run, what it will hold by the game's pack (startRates). -1: unknown until the first run */
     static int rates(Context c, String titleId, int liveRates) {
         int r = liveRates >= 0 ? liveRates : ownRate(c, titleId) ? 0 : hostRates(c, titleId);
+        if (r <= 0 && liveRates < 0) {
+            int sr = startRates(c, titleId);
+            if (sr > 0) return sr;
+        }
         return r >= 0 ? r : startRates(c, titleId);
     }
     /** FrameRateCaps.startRates by the pack of the game's card played last (its main.fixups.tsv, a few header lines), the profile alone without one */
@@ -528,7 +532,11 @@ public final class Prefs {
      * Whether the host found that this game picks its own frame rate (its cap status reports no rate it can hold: Native.fpsCapStatus rates 0), as the last run
      * saw it: its Game settings and its in-game panel then show no cap choices, which would do nothing. Written by GameActivity and the panel while the game runs.
      */
-    static boolean ownRate(Context c, String titleId) { return !limited(titleId) && !steps(titleId) && of(c).getBoolean(gameKey("own_rate", titleId), false); }
+    static boolean ownRate(Context c, String titleId) {
+        Profile p = Profile.of(titleId);
+        if (p != null && !p.fpsLocks.isEmpty()) return false;
+        return !limited(titleId) && !steps(titleId) && of(c).getBoolean(gameKey("own_rate", titleId), false);
+    }
     static void ownRate(Context c, String titleId, boolean v) { if (ownRate(c, titleId) != v) of(c).edit().putBoolean(gameKey("own_rate", titleId), v).commit(); }
     /** null: back to the default */
     static void fpsCap(Context c, String titleId, Integer v) {
