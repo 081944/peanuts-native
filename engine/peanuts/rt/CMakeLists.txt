@@ -119,6 +119,7 @@ else()
   target_link_libraries(peanuts_rt PUBLIC z)
 endif()
 if(ANDROID)
+  target_compile_definitions(peanuts_rt PRIVATE PNRT_NXZR_ZSTD=1)
   target_link_libraries(peanuts_rt PUBLIC log)
   # The NDK's libc++ keeps std::jthread / std::stop_token (the redraw worker) experimental; Eden's
   # own Android build sets the same flag (eden/CMakeLists.txt).

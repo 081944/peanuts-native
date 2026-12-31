@@ -7,6 +7,7 @@
 #include <chrono>
 #include <functional>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -189,12 +190,58 @@ VirtualDir VfsDirectory::GetDirectoryRelative(std::string_view path) const {
 
 namespace {
 
+#ifdef PNRT_NXZR_ZSTD
+extern "C" {
+std::size_t ZSTD_decompress(void* dst, std::size_t dstCapacity, const void* src,
+                            std::size_t compressedSize);
+unsigned ZSTD_isError(std::size_t code);
+}
+
+struct NxzrHeader {
+    char magic[4];
+    u32 ver;
+    u64 raw;
+    u32 bs;
+    u32 n;
+    u64 z;
+};
+static_assert(sizeof(NxzrHeader) == 32);
+
+bool NxzrEnabled() {
+    static const bool on = [] {
+        const char* e = std::getenv("DM_ROMFS_ZSTD");
+        return !e || std::atoi(e) > 0;
+    }();
+    return on;
+}
+#endif
+
 class HostFile final : public VfsFile {
 public:
     explicit HostFile(std::filesystem::path path_) : path{std::move(path_)} {
         std::error_code ec;
         size = static_cast<std::size_t>(std::filesystem::file_size(path, ec));
         if (ec) size = 0;
+#ifdef PNRT_NXZR_ZSTD
+        if (NxzrEnabled() && size >= sizeof(NxzrHeader)) {
+            std::ifstream f(path, std::ios::binary);
+            NxzrHeader h{};
+            if (f && f.read(reinterpret_cast<char*>(&h), sizeof(h)) &&
+                std::memcmp(h.magic, "NXZR", 4) == 0 && h.ver == 1 && h.bs >= 4096 &&
+                h.bs <= (1u << 24) && h.n > 0 && h.n == (h.raw + h.bs - 1) / h.bs &&
+                h.n <= (1u << 20)) {
+                std::vector<u64> offs(static_cast<std::size_t>(h.n) + 1);
+                if (f.read(reinterpret_cast<char*>(offs.data()),
+                           static_cast<std::streamsize>(offs.size() * sizeof(u64)))) {
+                    nxzr = true;
+                    nxzr_bs = h.bs;
+                    nxzr_n = h.n;
+                    nxzr_off = std::move(offs);
+                    size = static_cast<std::size_t>(h.raw);
+                }
+            }
+        }
+#endif
     }
     std::string GetName() const override {
         return path.filename().string();
@@ -203,6 +250,55 @@ public:
         return size;
     }
     std::size_t Read(u8* data, std::size_t length, std::size_t offset) const override {
+        if (!data || length == 0 || offset >= size) return 0;
+#ifdef PNRT_NXZR_ZSTD
+        if (nxzr) {
+            std::ifstream f(path, std::ios::binary);
+            if (!f) return 0;
+            const std::size_t n = std::min(length, size - offset);
+            std::vector<u8> in_buf;
+            std::vector<u8> blk_buf;
+            std::size_t got = 0;
+            while (got < n) {
+                const u64 p = static_cast<u64>(offset) + got;
+                const u32 b = static_cast<u32>(p / nxzr_bs);
+                if (b >= nxzr_n) break;
+                const std::size_t bo = static_cast<std::size_t>(p % nxzr_bs);
+                const std::size_t blen =
+                    (b + 1 < nxzr_n) ? nxzr_bs
+                                     : static_cast<std::size_t>(size - static_cast<u64>(b) * nxzr_bs);
+                const std::size_t take = std::min(blen - bo, n - got);
+                const u64 off0 = nxzr_off[b];
+                const u64 off1 = nxzr_off[b + 1];
+                if (off1 < off0) break;
+                const std::size_t clen = static_cast<std::size_t>(off1 - off0);
+                in_buf.resize(clen);
+                f.seekg(static_cast<std::streamoff>(off0));
+                f.read(reinterpret_cast<char*>(in_buf.data()), static_cast<std::streamsize>(clen));
+                if (static_cast<std::size_t>(f.gcount()) != clen) break;
+                if (bo == 0 && take == blen) {
+                    if (clen == blen) {
+                        std::memcpy(data + got, in_buf.data(), blen);
+                    } else {
+                        const std::size_t r = ZSTD_decompress(data + got, blen, in_buf.data(), clen);
+                        if (ZSTD_isError(r) || r != blen) break;
+                    }
+                } else {
+                    if (blk_buf.size() < nxzr_bs) blk_buf.resize(nxzr_bs);
+                    if (clen == blen) {
+                        std::memcpy(blk_buf.data(), in_buf.data(), blen);
+                    } else {
+                        const std::size_t r =
+                            ZSTD_decompress(blk_buf.data(), blen, in_buf.data(), clen);
+                        if (ZSTD_isError(r) || r != blen) break;
+                    }
+                    std::memcpy(data + got, blk_buf.data() + bo, take);
+                }
+                got += take;
+            }
+            return got;
+        }
+#endif
         std::ifstream f(path, std::ios::binary);
         if (!f) return 0;
         f.seekg(static_cast<std::streamoff>(offset));
@@ -216,6 +312,12 @@ public:
 private:
     std::filesystem::path path;
     std::size_t size{};
+#ifdef PNRT_NXZR_ZSTD
+    bool nxzr{false};
+    u32 nxzr_bs{0};
+    u32 nxzr_n{0};
+    std::vector<u64> nxzr_off;
+#endif
 };
 
 class HostDir final : public VfsDirectory {

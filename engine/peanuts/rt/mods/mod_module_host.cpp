@@ -366,6 +366,13 @@ void ModRuntime::InitializeGameModule() {
         }
         if (std::strcmp(name, "__map_state") == 0) {
             rt.AcceptModuleMapState(value);
+        } else if (!rt.manifest.text_map.empty()) {
+            if (const auto it = rt.manifest.text_map.find(value);
+                it != rt.manifest.text_map.end()) {
+                rt.module_snapshot->texts[name] = it->second;
+            } else {
+                rt.module_snapshot->texts[name] = value;
+            }
         } else {
             rt.module_snapshot->texts[name] = value;
         }

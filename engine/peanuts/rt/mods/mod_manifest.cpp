@@ -1518,6 +1518,13 @@ void ParseManifestJson(const nlohmann::json& json, Manifest& manifest) {
                 manifest.table_max_len[tname] = longest;
         }
     }
+    if (json.contains("text_map") && json.at("text_map").is_object()) {
+        for (const auto& [k, v] : json.at("text_map").items()) {
+            if (v.is_string() && !k.empty()) {
+                manifest.text_map.emplace(k, v.get<std::string>());
+            }
+        }
+    }
     manifest.find_spec = json.value("find", std::string{});
     manifest.trace_target = json.value("trace", std::string{});
     manifest.dump_registry = Common::DSMod::DevToolsEnabled && json.value("dump_registry", false);

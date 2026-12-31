@@ -153,6 +153,8 @@ struct Manifest {
     std::map<std::string, std::shared_ptr<const CompositeDef>> composites;
     /// Message files of the running game ("msbt", "msbt_lang", "msbt_lang_fallback", "msbt_icons").
     MsbtConfig msbt;
+    /// Optional string-to-string translation table ("text_map") applied to module-published text points.
+    std::unordered_map<std::string, std::string> text_map;
     /// Haptic feedback on the second screen ("haptics"; disabled when absent).
     HapticsConfig haptics;
     /// Controller navigation of the second screen ("nav"; runtime 17, mod_types_nav.h).
