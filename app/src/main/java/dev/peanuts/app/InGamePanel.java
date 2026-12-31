@@ -135,6 +135,22 @@ public final class InGamePanel {
         }
         backupRow = new GameMenu.Item("save-up", "Back up the save", false, () -> backup(a));
         rows.add(backupRow);
+        if (game(a) != null) {
+            GameMenu.Item[] mapRow = new GameMenu.Item[1];
+            Runnable updateMapRow = () -> {
+                int moved = Prefs.ownPadMap(a, id) ? PadMap.parse(Prefs.padMap(a, id), 0).moved(PadMap.parse(Prefs.padMap(a), 0)) : 0;
+                mapRow[0].value(moved == 0 ? "This game · Default" : "This game · " + moved + " changed", moved > 0);
+            };
+            mapRow[0] = new GameMenu.Item("buttons", "Button mapping", true, () -> {
+                Game g = game(a);
+                if (g == null) return;
+                SidePanel open = one();
+                if (open != null) open.close();
+                menu.close(() -> PadMapUi.forGame(a, g, updateMapRow));
+            });
+            updateMapRow.run();
+            rows.add(mapRow[0]);
+        }
         // The game's players as tabs, Settings' Button mapping under each controller's; a change applies when the game is back on screen. The menu closes
         // first, as for the other pages, and the return does not pause the game (GameActivity.controllersOpened). Not in a local room: the page over the game
         // would stop this device's game while the others play on

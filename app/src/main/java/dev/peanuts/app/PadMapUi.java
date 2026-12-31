@@ -66,6 +66,7 @@ final class PadMapUi {
         private final TextView says;
         private final Cell[] cells = new Cell[PadMap.SWITCH.length];
         private final Runnable over = () -> stop("Nothing pressed, so nothing changed");
+        private android.widget.ScrollView scroll;
         private int waiting = -1;   // the Switch button that waits for a press
         private int eat = -1;       // the taken press' key: its release is no confirm
 
@@ -135,6 +136,7 @@ final class PadMapUi {
             dev.peanuts.ui.Sheet s = Pop.sheet(a, "buttons", "Button mapping").closes().setView(body);
             s.setPositiveButton("Save", (x, w) -> save.accept(m.edited() ? m.spec() : "")).setNeutralButton("Reset to default", (x, w) -> reset.run()).setNegativeButton("Cancel", null);
             AlertDialog d = Pop.show(a, s, 860, cells[PadMap.EDIT_ORDER[0]], (x, code, e) -> key(code, e));
+            scroll = s.scrolling();
             d.setOnDismissListener(x -> view.removeCallbacks(over));
         }
 
@@ -161,6 +163,7 @@ final class PadMapUi {
 
         private void pick(int sw) {
             if (waiting == sw) { stop(null); return; }
+            int sy = scroll != null ? scroll.getScrollY() : 0;
             MenuFeel.select(cells[sw]);
             waiting = sw;
             cells[sw].requestFocusFromTouch();   // after a tap nothing has the focus, and the triggers' and sticks' events go only where it is
@@ -168,6 +171,16 @@ final class PadMapUi {
             view.postDelayed(over, WAIT_MS);
             refresh();
             say("Press the button for " + name(sw), true);
+            if (scroll != null) {
+                scroll.scrollTo(0, sy);
+                scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                    @Override public boolean onPreDraw() {
+                        scroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                        scroll.scrollTo(0, sy);
+                        return true;
+                    }
+                });
+            }
         }
 
         private void take(int src) {

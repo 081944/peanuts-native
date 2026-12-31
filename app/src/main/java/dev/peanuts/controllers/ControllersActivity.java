@@ -344,9 +344,14 @@ public final class ControllersActivity extends Activity implements InputManager.
         return lp;
     }
 
+    private int lastMode = -1;
+
     private void render() {
         if ((mode == BUTTONS || mode == STICKS || mode == TEST) && shown() == null || mode == DONE && wizardDevice() == null) mode = PAGE;
         if (mode != WIZARD && mode != DONE) { wizard = null; wizardKey = null; }
+        boolean sameMode = mode == lastMode;
+        int prevScroll = (sameMode && content != null && content.getParent() instanceof View) ? ((View) content.getParent()).getScrollY() : 0;
+        lastMode = mode;
         views.clear();
         hints.clear();
         doneCapValues.clear();
@@ -369,7 +374,17 @@ public final class ControllersActivity extends Activity implements InputManager.
             case DONE: renderDone(); break;
             default: renderPage(); break;
         }
-        Feel.page(content, 1);
+        if (!sameMode) Feel.page(content, 1);
+        if (prevScroll > 0) {
+            View sc = (View) content.getParent();
+            sc.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    sc.getViewTreeObserver().removeOnPreDrawListener(this);
+                    sc.scrollTo(0, prevScroll);
+                    return true;
+                }
+            });
+        }
     }
 
     /** The drawing of a controller, fed by its own input */
