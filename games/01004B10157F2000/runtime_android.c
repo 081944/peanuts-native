@@ -126,6 +126,7 @@ static void absolute_jump(uint8_t *out, uintptr_t target) {
 }
 
 extern void nxhost_env_changed(void);
+__attribute__((weak)) extern void nxhost_peanuts_record_orig(uint64_t addr, const void *orig, size_t len);
 
 void dm_game_loaded(void) {
     // P5R issues ~485 SAMPLES_PASSED occlusion queries per frame inside its 720p G-buffer pass;
@@ -195,5 +196,11 @@ void dm_game_loaded(void) {
         munmap(trampoline, (size_t)page); LOG("[RED] p5r mods: installation rolled back"); return;
     }
     for (int i = 0; i < 2; i++) __builtin___clear_cache((char *)m->base + offsets[i], (char *)m->base + offsets[i] + 16);
+    if (nxhost_peanuts_record_orig) {
+        for (int i = 0; i < 4; i++)
+            nxhost_peanuts_record_orig((uint64_t)(uintptr_t)(m->base + slots[i]), &old_ptr[i], 8);
+        for (int i = 0; i < 2; i++)
+            nxhost_peanuts_record_orig((uint64_t)(uintptr_t)(m->base + offsets[i]), original[i], 16);
+    }
     LOG("p5r mods: installed verified outfit hooks and dress-help remapping; 37 costumes available after ITEM.TBL loads");
 }

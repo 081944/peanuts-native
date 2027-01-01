@@ -3,6 +3,7 @@
 #ifndef PEANUTS_H
 #define PEANUTS_H
 #include <stddef.h>
+#include <stdint.h>
 
 // Called once per presented frame (vka_present.c): counts frames and refreshes the values every few frames. Cheap: a handful of process_vm_readv calls
 void peanuts_tick(void);
@@ -36,5 +37,10 @@ __attribute__((visibility("default"))) int nxhost_peanuts_rt_state(void);
 // "haptics":{"respect_system":...}, true by default - mirrors Eden Duo's AuxScreenHost.performHaptic), kind is Core::Mods::HapticKind (0 Tap, 1 Write,
 // 2 Select, 3 Drag, 4 Drop, 5 Marker, 6 Refused, 7 Hold, 8 Swipe) so the caller can play a different effect for e.g. a hold versus a refused tap.
 __attribute__((visibility("default"))) int nxhost_peanuts_haptic(float *amplitude, int *ms, int *respect_system, int *kind);
+
+// Records original unmodified bytes for a runtime hook written into a game module (e.g. a game-specific
+// runtime_android.c patching a prologue or relocated dispatch slot in main). Companion reads over [addr, addr+len)
+// receive these original bytes instead of the hook, and direct read pointers over those spans are refused.
+__attribute__((visibility("default"))) void nxhost_peanuts_record_orig(uint64_t addr, const void *orig, size_t len);
 
 #endif

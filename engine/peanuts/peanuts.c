@@ -399,6 +399,24 @@ static void rt_ranges_refresh(void) {
 // A pack made before the rewriter wrote main.orig.bin has none: the runtime reads the rewritten code, as before, until the game is built again
 typedef struct { uint64_t a; uint32_t len, pos; } orig_run;
 static orig_run *g_or; static int g_nor; static uint8_t *g_orig; static uint64_t g_or_lo, g_or_hi;
+// Runtime hooks written into a game module after load (e.g. games/<id>/runtime_android.c patching prologues or
+// relocated dispatch slots in main). Recorded here so companions reading main see the unmodified game bytes.
+typedef struct { uint64_t a; uint32_t len; uint8_t bytes[32]; } rt_hook_orig;
+static rt_hook_orig g_hr[64];
+static _Atomic int g_nhr;
+static pthread_mutex_t g_hr_mu = PTHREAD_MUTEX_INITIALIZER;
+void nxhost_peanuts_record_orig(uint64_t addr, const void *orig, size_t len) {
+    if (!orig || !len || len > sizeof(g_hr[0].bytes)) return;
+    pthread_mutex_lock(&g_hr_mu);
+    int n = atomic_load_explicit(&g_nhr, memory_order_relaxed);
+    if (n < (int)(sizeof(g_hr) / sizeof(g_hr[0]))) {
+        g_hr[n].a = addr;
+        g_hr[n].len = (uint32_t)len;
+        memcpy(g_hr[n].bytes, orig, len);
+        atomic_store_explicit(&g_nhr, n + 1, memory_order_release);
+    }
+    pthread_mutex_unlock(&g_hr_mu);
+}
 static void rt_orig_load(uint64_t main_base) {
     const char *d = dm_main_dir(); if (!d || g_nor) return;
     char p[900]; snprintf(p, sizeof p, "%s/main.changed.tsv", d);
@@ -430,15 +448,27 @@ static int orig_first_after(uint64_t addr) {   // the first rewritten run that e
     return lo;
 }
 static void rt_orig_apply(uint64_t addr, uint8_t *buf, size_t len) {
-    if (!g_nor || addr >= g_or_hi || addr + len <= g_or_lo) return;
-    for (int i = orig_first_after(addr); i < g_nor && g_or[i].a < addr + len; i++) {
-        uint64_t a = g_or[i].a > addr ? g_or[i].a : addr, b = g_or[i].a + g_or[i].len < addr + len ? g_or[i].a + g_or[i].len : addr + len;
-        memcpy(buf + (a - addr), g_orig + g_or[i].pos + (a - g_or[i].a), (size_t)(b - a));
+    if (g_nor && addr < g_or_hi && addr + len > g_or_lo) {
+        for (int i = orig_first_after(addr); i < g_nor && g_or[i].a < addr + len; i++) {
+            uint64_t a = g_or[i].a > addr ? g_or[i].a : addr, b = g_or[i].a + g_or[i].len < addr + len ? g_or[i].a + g_or[i].len : addr + len;
+            memcpy(buf + (a - addr), g_orig + g_or[i].pos + (a - g_or[i].a), (size_t)(b - a));
+        }
+    }
+    int nhr = atomic_load_explicit(&g_nhr, memory_order_acquire);
+    for (int i = 0; i < nhr; i++) {
+        if (g_hr[i].a < addr + len && g_hr[i].a + g_hr[i].len > addr) {
+            uint64_t a = g_hr[i].a > addr ? g_hr[i].a : addr;
+            uint64_t b = g_hr[i].a + g_hr[i].len < addr + len ? g_hr[i].a + g_hr[i].len : addr + len;
+            memcpy(buf + (a - addr), g_hr[i].bytes + (a - g_hr[i].a), (size_t)(b - a));
+        }
     }
 }
 // For a package's load plan (rt/peanuts_helper.cpp): 1 when [addr, addr + len) holds a run of main the rewriter changed or moved, or when its list is not there
 static int rt_code_rewritten(void *u, uint64_t addr, size_t len) {
     (void)u;
+    int nhr = atomic_load_explicit(&g_nhr, memory_order_acquire);
+    for (int i = 0; i < nhr; i++)
+        if (g_hr[i].a < addr + len && g_hr[i].a + g_hr[i].len > addr) return 1;
     if (!g_nor) return 1;
     if (addr >= g_or_hi || addr + len <= g_or_lo) return 0;
     int lo = orig_first_after(addr);
@@ -630,6 +660,9 @@ static uint8_t *rt_mem_pointer(void *u, uint64_t addr, size_t len) {
     (void)u; uint8_t b;
     if (!rt_mem_allowed(addr, len, RT_POINTER)) return NULL;   // (also an empty or wrapping span)
     if (g_nor && addr < g_or_hi && addr + len > (g_or_lo & ~(uint64_t)0xfff)) return NULL;   // main's rewritten part: read through rt_mem_read (rt_orig_apply)
+    int nhr = atomic_load_explicit(&g_nhr, memory_order_acquire);
+    for (int i = 0; i < nhr; i++)
+        if (g_hr[i].a < addr + len && g_hr[i].a + g_hr[i].len > addr) return NULL;   // runtime-hooked span: read through rt_mem_read (rt_orig_apply)
     if (rt_range_has(addr, len)) return (uint8_t *)(uintptr_t)addr;
     if (plat_mem_read(addr, &b, 1) || plat_mem_read(addr + len - 1, &b, 1)) return NULL;   // both ends read: the guest block is contiguous between
     return (uint8_t *)(uintptr_t)addr;
